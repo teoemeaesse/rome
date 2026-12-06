@@ -7,9 +7,8 @@
 
 rome::i32 main(rome::i32 argc, char** argv) {
     // Initialize the engine.
-    rome::core::Platform::getInstance().init();
-    rome::core::Platform::getInstance().assertCompatible();
-    rome::core::Platform::getInstance().log();
+    rome::core::Platform::init();
+    rome::core::Platform::log();
     rome::core::Metrics::getInstance().start();
 
     // Create the application.

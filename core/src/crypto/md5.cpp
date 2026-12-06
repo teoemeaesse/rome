@@ -36,8 +36,8 @@ namespace rome::core {
     void encode(u8* output, const u32* input, u32 len) {
         for (u32 i = 0, j = 0; j < len; i++, j += 4) {
             u32 temp = input[i];
-            if (Platform::getInstance().isBigEndian()) {
-                Platform::getInstance().swapEndian(&temp, sizeof(u32));
+            if (Platform::isBigEndian()) {
+                Platform::swapEndian(&temp, sizeof(u32));
             }
             output[j] = static_cast<u8>(temp & 0xff);
             output[j + 1] = static_cast<u8>((temp >> 8) & 0xff);
@@ -56,8 +56,8 @@ namespace rome::core {
         for (u32 i = 0, j = 0; j < len; i++, j += 4) {
             output[i] = (static_cast<u32>(input[j])) | (static_cast<u32>(input[j + 1]) << 8) | (static_cast<u32>(input[j + 2]) << 16) |
                         (static_cast<u32>(input[j + 3]) << 24);
-            if (Platform::getInstance().isBigEndian()) {
-                Platform::getInstance().swapEndian(&output[i], sizeof(u32));
+            if (Platform::isBigEndian()) {
+                Platform::swapEndian(&output[i], sizeof(u32));
             }
         }
     }

@@ -58,7 +58,7 @@ namespace rome::core {
          * @param thread The thread to get the memory metrics for.
          * @return The memory metrics as a string.
          */
-        std::string getMemoryMetrics(const UUID& thread) const;
+        std::string getMemoryMetrics(UUID thread) const;
         /**
          * @brief Gets a string representation of the memory metrics for the current thread.
          * @return The memory metrics as a string.
@@ -75,7 +75,7 @@ namespace rome::core {
          * @param thread The thread to get the alias for.
          * @return The thread alias.
          */
-        const std::string& getThreadAlias(const UUID& thread) const;
+        const std::string& getThreadAlias(UUID thread) const;
         /**
          * @brief Gets the alias for the current thread.
          * @return The thread alias.
@@ -87,7 +87,7 @@ namespace rome::core {
          * @param thread The thread to get the memory metrics for.
          * @return The number of bytes currently allocated.
          */
-        u64 getCurrentBytes(const UUID& thread) const;
+        u64 getCurrentBytes(UUID thread) const;
         /**
          * @brief Gets the total number of bytes currently heap-allocated by the current thread.
          * @return The number of bytes currently allocated.
@@ -104,7 +104,7 @@ namespace rome::core {
          * @param thread The thread to get the memory metrics for.
          * @return The peak number of bytes allocated.
          */
-        u64 getPeakBytes(const UUID& thread) const;
+        u64 getPeakBytes(UUID thread) const;
         /**
          * @brief Gets the peak number of bytes that have been allocated during program execution by the current thread.
          * @return The peak number of bytes allocated.
@@ -121,7 +121,7 @@ namespace rome::core {
          * @param thread The thread to get the memory metrics for.
          * @return The total number of bytes allocated.
          */
-        u64 getTotalBytes(const UUID& thread) const;
+        u64 getTotalBytes(UUID thread) const;
         /**
          * @brief Gets the total number of bytes allocated during program execution by the current thread.
          * @return The total number of bytes allocated.
@@ -138,7 +138,7 @@ namespace rome::core {
          * @param thread The thread to get the memory metrics for.
          * @return The total number of heap allocations.
          */
-        u64 getTotalAllocations(const UUID& thread) const;
+        u64 getTotalAllocations(UUID thread) const;
         /**
          * @brief Gets the total number of heap allocations during program execution by the current thread.
          * @return The total number of heap allocations.
@@ -155,7 +155,7 @@ namespace rome::core {
          * @param thread The thread to get the memory metrics for.
          * @return The number of missing deallocations.
          */
-        u64 getMissingDeallocations(const UUID& thread) const;
+        u64 getMissingDeallocations(UUID thread) const;
         /**
          * @brief Gets the number of heap allocations that have not been deallocated by the current thread.
          * @return The number of missing deallocations.
@@ -172,7 +172,7 @@ namespace rome::core {
          * @param thread The thread to check.
          * @return Whether memory tracking is enabled.
          */
-        b8 isMemoryTracking(const UUID& thread) const;
+        b8 isMemoryTracking(UUID thread) const;
         /**
          * @brief Gets whether memory tracking is enabled for the current thread.
          * @return Whether memory tracking is enabled.
@@ -183,7 +183,7 @@ namespace rome::core {
          * @brief Enables / disables memory tracking for the given thread.
          * @param thread The thread to enable / disable memory tracking for.
          */
-        void setIsMemoryTracking(const UUID& thread, b8 isTracking) const;
+        void setIsMemoryTracking(UUID thread, b8 isTracking) const;
         /**
          * @brief Enables / disables memory tracking for the current thread.
          * @param isTracking Whether to enable or disable memory tracking.
@@ -204,14 +204,18 @@ namespace rome::core {
         /**
          * @brief Checks if the given thread is registered for metrics.
          * @param thread The thread to check.
-         * @return Whether the thread is registered.
          */
-        b8 isRegistered(const UUID& thread) const;
+        b8 isRegistered(UUID thread) const;
         /**
          * @brief Checks if the current thread is registered for metrics.
-         * @return Whether the thread is registered.
          */
         b8 isRegistered() const;
+
+        /**
+         * @brief Pretty-print an amount of bytes from KiB up to GiBs.
+         * @param The number of bytes.
+         */
+        std::string formatBytes(u64 bytes);
 
         private:
         struct ThreadMetrics {

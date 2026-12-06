@@ -152,6 +152,10 @@ namespace rome {
     STATIC_ASSERT(sizeof(b32) == 4, "b32 type is not 4 bytes");
     STATIC_ASSERT(sizeof(byte) == 1, "byte type is not 1 byte");
 
+    constexpr u64 KiB = 1ull << 10;
+    constexpr u64 MiB = 1ull << 20;
+    constexpr u64 GiB = 1ull << 30;
+
     /* Smart pointers alias */
     template <typename T>
     using Unique = std::unique_ptr<T>;

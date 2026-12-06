@@ -1,101 +1,85 @@
 #include "rm/reflection/uuid.hpp"
 
-#include <iomanip>
-#include <random>
-#include <sstream>
+#include <chrono>
+#include <format>
+#include <ratio>
 
-#include "rm/debug/exception.hpp"
 #include "rm/platform/platform.hpp"
 
 namespace rome::core {
-    static inline i32 hexToValue(char c) {
-        if (c >= '0' && c <= '9') return c - '0';
-        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-        THROW_CORE_EXCEPTION(Exception::Type::InvalidArgument, "Invalid hex character");
-    }
+    namespace {
+        constexpr u64 UUID_EPOCH_OFFSET = 0x01B21DD213814000ULL;
+        constexpr u64 NODE_MASK = 0x0000FFFFFFFFFFFFULL;
+        constexpr u64 NODE_MULTICAST_BIT = 0x0000010000000000ULL;
+        constexpr u16 CLOCK_SEQUENCE_MASK = 0x3FFF;
+        constexpr u16 UUID_VERSION_1 = 0x1000;
+        constexpr u16 UUID_VARIANT_RFC = 0x8000;
 
-    UUID::UUID() {
-        u64 ns = Platform::getInstance().timeNS();
-        u64 ts = static_cast<u64>(ns) / 100;
+        using UUIDDuration = std::chrono::duration<i64, std::ratio<1, 10000000> >;
 
-        static const u64 uuid_epoch_offset = 0x01B21DD213814000ULL;
-        ts += uuid_epoch_offset;
+        struct GeneratorState final {
+            u64 lastTimestamp = 0;
+            u64 node;
+            u16 clockSequence;
 
-        // Ensure the timestamp is strictly increasing
-        static thread_local u64 last_ts = 0;
-        if (ts <= last_ts) ts = last_ts + 1;
-        last_ts = ts;
-
-        // Extract the UUID time fields from the timestamp
-        u32 time_low = static_cast<u32>(ts & 0xFFFFFFFFULL);
-        u16 time_mid = static_cast<u16>((ts >> 32) & 0xFFFFULL);
-        u16 time_hi = static_cast<u16>((ts >> 48) & 0x0FFFULL);
-        // Set the version to 1
-        time_hi |= (1 << 12);
-
-        // Define a simple XOR Shift PRNG for faster random number generation
-        struct XorShift128 {
-            u64 s[2];
-            XorShift128(u64 seed) {
-                s[0] = seed;
-                s[1] = Platform::getInstance().randomU64();
-            }
-            u64 next() {
-                u64 s1 = s[0];
-                const u64 s0 = s[1];
-                s[0] = s0;
-                s1 ^= s1 << 23;
-                s[1] = s1 ^ s0 ^ (s1 >> 17) ^ (s0 >> 26);
-                return s[1] + s0;
-            }
+            GeneratorState()
+                : node((Platform::randomU64() & NODE_MASK) | NODE_MULTICAST_BIT),
+                  clockSequence(static_cast<u16>(Platform::randomU64() & CLOCK_SEQUENCE_MASK)) {}
         };
 
-        static thread_local XorShift128 rng(Platform::getInstance().randomU64());
-        u16 random_val = static_cast<u16>(rng.next() & 0xFFFF);
-        u16 clock_seq = (random_val & 0x3FFF) | 0x8000;
-
-        u64 node = rng.next();
-        node &= 0x0000FFFFFFFFFFFFULL;
-        node |= 0x010000000000ULL;
-
-        bytes[0] = static_cast<u8>((time_low >> 24) & 0xFF);
-        bytes[1] = static_cast<u8>((time_low >> 16) & 0xFF);
-        bytes[2] = static_cast<u8>((time_low >> 8) & 0xFF);
-        bytes[3] = static_cast<u8>(time_low & 0xFF);
-        bytes[4] = static_cast<u8>((time_mid >> 8) & 0xFF);
-        bytes[5] = static_cast<u8>(time_mid & 0xFF);
-        bytes[6] = static_cast<u8>((time_hi >> 8) & 0xFF);
-        bytes[7] = static_cast<u8>(time_hi & 0xFF);
-        bytes[8] = static_cast<u8>((clock_seq >> 8) & 0xFF);
-        bytes[9] = static_cast<u8>(clock_seq & 0xFF);
-        bytes[10] = static_cast<u8>((node >> 40) & 0xFF);
-        bytes[11] = static_cast<u8>((node >> 32) & 0xFF);
-        bytes[12] = static_cast<u8>((node >> 24) & 0xFF);
-        bytes[13] = static_cast<u8>((node >> 16) & 0xFF);
-        bytes[14] = static_cast<u8>((node >> 8) & 0xFF);
-        bytes[15] = static_cast<u8>(node & 0xFF);
-    }
-
-    UUID::operator std::string() const {
-        std::ostringstream oss;
-        oss << std::hex << std::setfill('0');
-        for (int i = 0; i < 16; i++) {
-            oss << std::setw(2) << static_cast<unsigned int>(bytes[i]);
-            if (i == 3 || i == 5 || i == 7 || i == 9) oss << "-";
+        u64 getTimestamp() noexcept {
+            return static_cast<u64>(std::chrono::duration_cast<UUIDDuration>(std::chrono::system_clock::now().time_since_epoch()).count()) +
+                   UUID_EPOCH_OFFSET;
         }
-        return oss.str();
+    }  // namespace
+
+    UUID::UUID() {
+        static thread_local GeneratorState state;
+
+        u64 timestamp = getTimestamp();
+        if (timestamp <= state.lastTimestamp) {
+            timestamp = state.lastTimestamp + 1;
+        }
+        state.lastTimestamp = timestamp;
+
+        const u32 timeLow = static_cast<u32>(timestamp);
+        const u16 timeMid = static_cast<u16>(timestamp >> 32);
+        const u16 timeHigh = static_cast<u16>(((timestamp >> 48) & 0x0FFF) | UUID_VERSION_1);
+        const u16 clockSequence = state.clockSequence | UUID_VARIANT_RFC;
+        const u64 node = state.node;
+
+        bytes[0] = static_cast<u8>(timeLow >> 24);
+        bytes[1] = static_cast<u8>(timeLow >> 16);
+        bytes[2] = static_cast<u8>(timeLow >> 8);
+        bytes[3] = static_cast<u8>(timeLow);
+
+        bytes[4] = static_cast<u8>(timeMid >> 8);
+        bytes[5] = static_cast<u8>(timeMid);
+
+        bytes[6] = static_cast<u8>(timeHigh >> 8);
+        bytes[7] = static_cast<u8>(timeHigh);
+
+        bytes[8] = static_cast<u8>(clockSequence >> 8);
+        bytes[9] = static_cast<u8>(clockSequence);
+
+        bytes[10] = static_cast<u8>(node >> 40);
+        bytes[11] = static_cast<u8>(node >> 32);
+        bytes[12] = static_cast<u8>(node >> 24);
+        bytes[13] = static_cast<u8>(node >> 16);
+        bytes[14] = static_cast<u8>(node >> 8);
+        bytes[15] = static_cast<u8>(node);
     }
+
+    UUID::operator std::string() const { return toString(); }
 
     std::string UUID::toString() const {
-        std::ostringstream oss;
-        oss << std::hex << std::setfill('0');
-        for (int i = 0; i < 16; i++) {
-            oss << std::setw(2) << static_cast<unsigned int>(bytes[i]);
-            if (i == 3 || i == 5 || i == 7 || i == 9) oss << "-";
-        }
-        return oss.str();
+        return std::format(
+            "{:02x}{:02x}{:02x}{:02x}-"
+            "{:02x}{:02x}-"
+            "{:02x}{:02x}-"
+            "{:02x}{:02x}-"
+            "{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9], bytes[10], bytes[11], bytes[12],
+            bytes[13], bytes[14], bytes[15]);
     }
-
-    u8 UUID::getVersion() const { return bytes[6] >> 4; }
 }  // namespace rome::core

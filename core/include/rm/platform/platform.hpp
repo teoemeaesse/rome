@@ -2,14 +2,20 @@
 
 #include <signal.h>
 
+#include <bit>
+#include <concepts>
+
 #include "rm/prelude.hpp"
 
 namespace rome::core {
     /**
-     * @brief Class representing the current platform.
+     * @brief Static interface for compile-time platform properties
+     * and runtime platform functionality.
      */
-    class Platform {
+    class Platform final {
         public:
+        Platform() = delete;
+
         /**
          * @brief Enum representing the low-level program signals.
          */
@@ -25,108 +31,154 @@ namespace rome::core {
         };
 
         /**
-         * @brief Gets the singleton instance of the platform.
-         * @return The platform instance.
+         * @brief Performs platform initialization tasks.
          */
-        static inline Platform getInstance() {
-            static Platform instance;
-            return instance;
-        }
-
-        /**
-         * @brief Performs platform initialization tasks such as setting up signal listeners.
-         */
-        void init();
+        static void init();
 
         /**
          * @brief Gets the name of the current platform.
          * @return The name of the current platform.
          */
-        const char* getName();
+        static constexpr const char* getName() noexcept { return PLATFORM_NAME; }
 
         /**
          * @brief Logs platform information.
          */
-        void log();
-
-        /**
-         * @brief Ensures the platform is compatible with rome.
-         */
-        void assertCompatible();
+        static void log();
 
         /**
          * @brief Checks if the platform is Windows.
-         * @return True if the platform is Windows, false otherwise.
          */
-        b8 isWindows();
+        static constexpr b8 isWindows() noexcept {
+#ifdef RM_WINDOWS
+            return true;
+#else
+            return false;
+#endif
+        }
 
         /**
-         * @brief Checks if the platform is macos.
-         * @return True if the platform is macos, false otherwise.
+         * @brief Checks if the platform is macOS.
          */
-        b8 isMacOS();
-
-        /**
-         * @brief Checks if the platform is unix-like.
-         * @return True if the platform is unix-like, false otherwise.
-         */
-        b8 isUnixLike();
+        static constexpr b8 isMacOS() noexcept {
+#ifdef RM_MACOS
+            return true;
+#else
+            return false;
+#endif
+        }
 
         /**
          * @brief Checks if the platform is Linux.
-         * @return True if the platform is Linux, false otherwise.
          */
-        b8 isLinux();
+        static constexpr b8 isLinux() noexcept {
+#ifdef RM_LINUX
+            return true;
+#else
+            return false;
+#endif
+        }
+
+        /**
+         * @brief Checks if the platform is Unix-like.
+         */
+        static constexpr b8 isUnixLike() noexcept { return isMacOS() | isLinux(); }
+
+        /**
+         * @brief Checks if the platform is supported by Rome.
+         */
+        static constexpr b8 isCompatible() noexcept { return isLinux() | isMacOS(); }
 
         /**
          * @brief Clears a signal, marking it as handled.
          * @param signal The signal to clear.
          */
-        void clearSignal(Signal signal);
+        static void clearSignal(Signal signal) noexcept;
 
         /**
          * @brief Checks if a signal has been received.
          * @param signal The signal to check.
-         * @return True if the signal has been received, false otherwise.
+         * @return True if the signal has been received.
          */
-        b8 isSignal(Signal signal);
+        static b8 isSignal(Signal signal) noexcept;
 
         /**
-         * @brief Gets the current time in seconds.
-         * @return The current time.
+         * @brief Gets the current monotonic time in seconds.
+         * @return Time in seconds relative to an unspecified epoch.
          */
-        f64 time();
+        static f64 time() noexcept;
 
         /**
-         * @brief Gets the current time in nanoseconds.
-         * @return The current time in nanoseconds.
+         * @brief Gets the current monotonic time in nanoseconds.
+         * @return Time in nanoseconds relative to an unspecified epoch.
          */
-        u64 timeNS();
+        static u64 timeNS() noexcept;
 
         /**
-         * @brief Generates a random 64-bit unsigned integer.
-         * @return The random u64.
+         * @brief Generates a random 64-bit unsigned integer
+         * using the operating system's entropy source.
          */
-        u64 randomU64();
+        static u64 randomU64();
+
+        /**
+         * @brief Gets the system's base virtual memory page size.
+         * @return The page size in bytes.
+         */
+        static u64 getPageSize();
 
         /**
          * @brief Checks if the platform is little-endian.
-         * @return True if the platform is little-endian, false otherwise.
          */
-        b8 isLittleEndian();
+        static constexpr b8 isLittleEndian() noexcept { return std::endian::native == std::endian::little; }
 
         /**
          * @brief Checks if the platform is big-endian.
-         * @return True if the platform is big-endian, false otherwise.
          */
-        b8 isBigEndian();
+        static constexpr b8 isBigEndian() noexcept { return std::endian::native == std::endian::big; }
 
         /**
-         * @brief Swaps the endianness of the given data.
+         * @brief Reverses the byte order of a byte array.
          * @param data The data to swap.
-         * @param size The size of the data.
-         * @return The swapped data.
+         * @param size The size of the data in bytes.
          */
-        void swapEndian(void* data, u64 size);
+        static constexpr void swapEndian(u8* data, u64 size) noexcept {
+            for (u64 i = 0; i < size / 2; ++i) {
+                const u8 temp = data[i];
+
+                data[i] = data[size - 1 - i];
+                data[size - 1 - i] = temp;
+            }
+        }
+
+        /**
+         * @brief Reverses the byte order of a raw memory region.
+         * @param data The data to swap.
+         * @param size The size of the data in bytes.
+         */
+        static void swapEndian(void* data, u64 size) noexcept { swapEndian(static_cast<u8*>(data), size); }
+
+        /**
+         * @brief Reverses the byte order of an unsigned integer.
+         * @tparam T The unsigned integer type.
+         * @param value The value to swap.
+         * @return The byte-swapped value.
+         */
+        template <std::unsigned_integral T>
+            requires(!std::same_as<T, bool>)
+        static constexpr T swapEndian(T value) noexcept {
+            T result = 0;
+
+            for (u64 i = 0; i < sizeof(T); i++) {
+                result = static_cast<T>((result << 8) | (value & 0xFFu));
+
+                value >>= 8;
+            }
+
+            return result;
+        }
     };
+
+    STATIC_ASSERT(Platform::isCompatible(), "Unsupported platform");
+
+    STATIC_ASSERT(Platform::isLittleEndian() | Platform::isBigEndian(), "Mixed-endian architectures are not supported");
 }  // namespace rome::core

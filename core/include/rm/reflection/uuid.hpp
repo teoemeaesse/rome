@@ -1,62 +1,95 @@
 #pragma once
 
+#include <array>
+#include <bit>
+#include <compare>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <type_traits>
+
 #include "rm/prelude.hpp"
 
 namespace rome::core {
     /**
-     * @brief An RFC-9562 compliant UUID (Universally Unique Identifier).
-     * @note Supports UUIDv1 (and eventually UUIDv5).
+     * @brief A 128-bit UUID (Universally Unique Identifier).
+     * @note Currently supports UUIDv1 generation.
+     * @note Generation uses thread-local state to avoid contention.
      */
-    class UUID {
+    class UUID final {
         public:
         /**
-         * @brief Creates a UUIDv1.
+         * @brief Generates a UUIDv1.
          */
         UUID();
-        UUID(const UUID&) = default;
-        UUID(UUID&&) = default;
-        UUID& operator=(const UUID&) = default;
-        UUID& operator=(UUID&&) = default;
 
-        inline b8 operator==(const UUID& other) const noexcept { return memcmp(bytes, other.bytes, sizeof(bytes)) == 0; }
-        inline b8 operator!=(const UUID& other) const noexcept { return memcmp(bytes, other.bytes, sizeof(bytes)) != 0; }
+        UUID(const UUID&) noexcept = default;
+        UUID(UUID&&) noexcept = default;
+        UUID& operator=(const UUID&) noexcept = default;
+        UUID& operator=(UUID&&) noexcept = default;
+
+        ~UUID() = default;
 
         /**
-         * @brief Converts the UUID to a string.
-         * @return The UUID as a string.
+         * @brief Compares two UUIDs for equality.
+         */
+        constexpr bool operator==(const UUID&) const noexcept = default;
+
+        /**
+         * @brief Compares two UUIDs lexicographically.
+         * @note Does not imply chronological ordering for UUIDv1.
+         */
+        constexpr auto operator<=>(const UUID&) const noexcept = default;
+
+        /**
+         * @brief Converts the UUID to its canonical string representation.
          */
         operator std::string() const;
-        /**
-         * @brief Converts the UUID to a string.
-         * @return The UUID as a string.
-         */
-        std::string toString() const;
 
         /**
-         * @brief Gets the UUID version i.e. UUIDv4 -> 4.
-         * @return The UUID as a string.
+         * @brief Converts the UUID to its canonical string representation.
+         * @return A lowercase, hyphenated, 36-character string.
          */
-        u8 getVersion() const;
+        [[nodiscard]] std::string toString() const;
+
+        /**
+         * @brief Gets the UUID version.
+         * @return The UUID version number.
+         */
+        [[nodiscard]] constexpr u8 getVersion() const noexcept { return bytes[6] >> 4; }
 
         private:
-        u8 bytes[16];  ///< The bytes of the UUID.
+        std::array<u8, 16> bytes;
 
         friend struct std::hash<rome::core::UUID>;
     };
+
+    STATIC_ASSERT(sizeof(UUID) == 16);
+    STATIC_ASSERT(std::is_trivially_copyable_v<UUID>);
+    STATIC_ASSERT(std::is_trivially_destructible_v<UUID>);
 }  // namespace rome::core
 
 namespace std {
     template <>
     struct hash<rome::core::UUID> {
-        std::size_t operator()(const rome::core::UUID& uuid) const noexcept {
-            // Simple fast hash: combine chunks of bytes
-            std::size_t result = 0;
-            const std::size_t* data = reinterpret_cast<const std::size_t*>(uuid.bytes);
+        [[nodiscard]] constexpr std::size_t operator()(const rome::core::UUID& uuid) const noexcept {
+            const auto data = std::bit_cast<std::array<std::uint64_t, 2>>(uuid.bytes);
 
-            result ^= data[0] + 0x9e3779b9 + (result << 6) + (result >> 2);
-            result ^= data[1] + 0x9e3779b9 + (result << 6) + (result >> 2);
+            std::uint64_t result = data[0] ^ std::rotl(data[1], 32);
 
-            return result;
+            // MurmurHash3 64-bit finalizer.
+            result ^= result >> 33;
+            result *= 0xff51afd7ed558ccdULL;
+            result ^= result >> 33;
+            result *= 0xc4ceb9fe1a85ec53ULL;
+            result ^= result >> 33;
+
+            if constexpr (sizeof(std::size_t) == 4) {
+                return static_cast<std::size_t>(result ^ (result >> 32));
+            } else {
+                return static_cast<std::size_t>(result);
+            }
         }
     };
 }  // namespace std

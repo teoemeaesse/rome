@@ -17,6 +17,27 @@ namespace rome::core {
         };
 
         /**
+         * @brief Converts the exception type to a string.
+         * @param type The type of exception.
+         * @return The type as a string.
+         */
+        constexpr std::string_view typeToString(Type type) {
+            switch (type) {
+                case Type::Assertion:
+                    return "Assertion";
+                case Type::OutOfMemory:
+                    return "OutOfMemory";
+                case Type::InvalidArgument:
+                    return "InvalidArgument";
+                case Type::NotImplemented:
+                    return "NotImplemented";
+                case Type::NotFound:
+                    return "NotFound";
+                case Type::NotSupported:
+                    return "NotSupported";
+            }
+        }
+        /**
          * @brief Constructs a new Exception.
          * @param type The type of exception.
          * @param message The error message.
@@ -68,13 +89,6 @@ namespace rome::core {
          * @brief Updates the error message with the frames currently in stack.
          */
         void updateMessage();
-
-        /**
-         * @brief Converts the exception type to a string.
-         * @param type The type of exception.
-         * @return The type as a string.
-         */
-        static const std::string& typeToString(Type type) noexcept;
     };
 }  // namespace rome::core
 

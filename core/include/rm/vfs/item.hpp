@@ -7,9 +7,9 @@ namespace rome::core {
         public:
         Item() = default;
         ~Item() = default;
-        Item(const Item&) = default;
+        Item(const Item&) = delete;
         Item(Item&&) = default;
-        Item& operator=(const Item&) = default;
+        Item& operator=(const Item&) = delete;
         Item& operator=(Item&&) = default;
 
         private:

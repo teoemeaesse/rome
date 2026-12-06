@@ -142,7 +142,7 @@ namespace rome::core {
         RM_INFO(getGlobalMemoryMetrics().c_str());
     }
 
-    std::string Metrics::getMemoryMetrics(const UUID& thread) const {
+    std::string Metrics::getMemoryMetrics(UUID thread) const {
         if (!isRegistered(thread)) {
             THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
@@ -162,7 +162,7 @@ namespace rome::core {
                "\n          - Total deallocations " + std::to_string(getGlobalTotalAllocations() - getGlobalMissingDeallocations());
     }
 
-    const std::string& Metrics::getThreadAlias(const UUID& thread) const {
+    const std::string& Metrics::getThreadAlias(UUID thread) const {
         if (!isRegistered(thread)) {
             THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
@@ -171,7 +171,7 @@ namespace rome::core {
 
     const std::string& Metrics::getThreadAlias() const { return getThreadAlias(ThreadInfo::getLocalID()); }
 
-    u64 Metrics::getCurrentBytes(const UUID& thread) const {
+    u64 Metrics::getCurrentBytes(UUID thread) const {
         if (!isRegistered(thread)) {
             THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
@@ -188,7 +188,7 @@ namespace rome::core {
         return currentBytes;
     }
 
-    u64 Metrics::getPeakBytes(const UUID& thread) const {
+    u64 Metrics::getPeakBytes(UUID thread) const {
         if (!isRegistered(thread)) {
             THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
@@ -205,7 +205,7 @@ namespace rome::core {
         return peakBytes;
     }
 
-    u64 Metrics::getTotalBytes(const UUID& thread) const {
+    u64 Metrics::getTotalBytes(UUID thread) const {
         if (!isRegistered(thread)) {
             THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
@@ -222,7 +222,7 @@ namespace rome::core {
         return totalBytes;
     }
 
-    u64 Metrics::getTotalAllocations(const UUID& thread) const {
+    u64 Metrics::getTotalAllocations(UUID thread) const {
         if (!isRegistered(thread)) {
             THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
@@ -239,7 +239,7 @@ namespace rome::core {
         return totalAllocations;
     }
 
-    u64 Metrics::getMissingDeallocations(const UUID& thread) const {
+    u64 Metrics::getMissingDeallocations(UUID thread) const {
         if (!isRegistered(thread)) {
             THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
@@ -256,7 +256,7 @@ namespace rome::core {
         return missingDeallocations;
     }
 
-    b8 Metrics::isMemoryTracking(const UUID& thread) const {
+    b8 Metrics::isMemoryTracking(UUID thread) const {
         if (!isRegistered(thread)) {
             THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
@@ -270,7 +270,7 @@ namespace rome::core {
         return threadMetrics.at(ThreadInfo::getLocalID())->memoryLogging;
     }
 
-    void Metrics::setIsMemoryTracking(const UUID& thread, b8 isTracking) const {
+    void Metrics::setIsMemoryTracking(UUID thread, b8 isTracking) const {
         if (!isRegistered(thread)) {
             THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
@@ -306,7 +306,22 @@ namespace rome::core {
         threadMetrics.erase(ThreadInfo::getLocalID());
     }
 
-    b8 Metrics::isRegistered(const UUID& thread) const { return threadMetrics.find(thread) != threadMetrics.end(); }
+    b8 Metrics::isRegistered(UUID thread) const { return threadMetrics.find(thread) != threadMetrics.end(); }
 
     b8 Metrics::isRegistered() const { return threadMetrics.find(ThreadInfo::getLocalID()) != threadMetrics.end(); }
+
+    std::string Metrics::formatBytes(u64 bytes) {
+        if (bytes >= GiB) {
+            return std::format("{} bytes ({:.2f} GiB)", bytes, static_cast<f64>(bytes) / GiB);
+        }
+        if (bytes >= MiB) {
+            return std::format("{} bytes ({:.2f} MiB)", bytes, static_cast<f64>(bytes) / MiB);
+        }
+        if (bytes >= KiB) {
+            return std::format("{} bytes ({:.2f} KiB)", bytes, static_cast<f64>(bytes) / KiB);
+        }
+
+        return std::format("{} bytes", bytes);
+    }
+
 }  // namespace rome::core
