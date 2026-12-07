@@ -10,25 +10,25 @@ namespace rome::core {
          * @brief Gets the current thread ID.
          * @return The current thread ID.
          */
-        const UUID& getLocalID();
+        UUID getLocalID();
         /**
          * @brief Gets the current thread alias.
          * @return The current thread alias.
          */
-        const std::string& getLocalAlias();
+        const std::string_view getLocalAlias();
 
         /**
          * @brief Sets the UUID for the current thread.
          * @param id The new UUID for the thread.
          */
-        void setLocalID(const UUID& id);
+        void setLocalID(UUID id);
         /**
          * @brief Sets the alias for the current thread.
          * @param alias The new alias for the thread.
          * @note Every thread should call this after creation to set its alias. This implementation of threading
          *       does so by default.
          */
-        void setLocalAlias(const std::string& alias);
+        void setLocalAlias(const std::string_view alias);
     }  // namespace ThreadInfo
 
     /**
@@ -36,7 +36,7 @@ namespace rome::core {
      */
     class Thread {
         public:
-        Thread(const std::string& alias);
+        Thread(const std::string_view alias);
         ~Thread();
         Thread(const Thread&) = delete;
         Thread& operator=(const Thread&) = delete;
@@ -69,13 +69,13 @@ namespace rome::core {
          * @brief Gets the UUID for this thread.
          * @return The thread UUID.
          */
-        const UUID& getID() const;
+        UUID getID() const;
 
         /**
          * @brief Gets the alias for this thread.
          * @return The thread alias.
          */
-        const std::string& getAlias() const;
+        const std::string_view getAlias() const;
 
         /**
          * @brief Checks whether the thread is running.
@@ -89,7 +89,7 @@ namespace rome::core {
         std::thread thread{};  ///< The thread object.
 
         /**
-         * @brief Starts the thread after registering it with the metrics tracker.
+         * @brief Starts the thread on the given callback.
          * @tparam Function The function type to run in the thread.
          * @tparam ...Args The types of arguments to pass to the function.
          * @param function The function to run in the thread.

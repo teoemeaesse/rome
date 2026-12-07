@@ -7,7 +7,7 @@ using namespace rome::core;
 TEST(ThreadInfo, LocalAlias_Default_IsMain) { EXPECT_EQ(ThreadInfo::getLocalAlias(), "Main"); }
 
 TEST(ThreadInfo, SetLocalAlias_Always_UpdatesAlias) {
-    const std::string previous = ThreadInfo::getLocalAlias();
+    const std::string_view previous = ThreadInfo::getLocalAlias();
 
     ThreadInfo::setLocalAlias("ThreadInfoTest");
     EXPECT_EQ(ThreadInfo::getLocalAlias(), "ThreadInfoTest");

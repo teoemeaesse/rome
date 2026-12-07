@@ -4,7 +4,7 @@ static thread_local rome::core::UUID localID{};
 static thread_local std::string localAlias = "Main";
 
 namespace rome::core {
-    Thread::Thread(const std::string& alias) : alias(alias) {}
+    Thread::Thread(const std::string_view alias) : alias(alias) {}
 
     Thread::~Thread() {
         if (thread.joinable()) {
@@ -36,17 +36,17 @@ namespace rome::core {
         }
     }
 
-    const UUID& Thread::getID() const { return id; }
+    UUID Thread::getID() const { return id; }
 
-    const std::string& Thread::getAlias() const { return alias; }
+    const std::string_view Thread::getAlias() const { return alias; }
 
     b8 Thread::isRunning() const { return thread.joinable(); }
 
-    const UUID& ThreadInfo::getLocalID() { return localID; }
+    UUID ThreadInfo::getLocalID() { return localID; }
 
-    const std::string& ThreadInfo::getLocalAlias() { return localAlias; }
+    const std::string_view ThreadInfo::getLocalAlias() { return localAlias; }
 
-    void ThreadInfo::setLocalID(const UUID& id) { localID = id; }
+    void ThreadInfo::setLocalID(UUID id) { localID = id; }
 
-    void ThreadInfo::setLocalAlias(const std::string& alias) { localAlias = alias; }
+    void ThreadInfo::setLocalAlias(const std::string_view alias) { localAlias = alias; }
 }  // namespace rome::core
