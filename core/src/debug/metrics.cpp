@@ -1,314 +1,412 @@
 #include "rm/debug/metrics.hpp"
 
+#include <cstdlib>
+#include <format>
 #include <new>
+#include <utility>
+#include <vector>
 
 #include "rm/concurrency/thread.hpp"
 #include "rm/debug/exception.hpp"
+#include "rm/debug/log.hpp"
 
-static std::atomic_bool metricsRunning = false;       ///< Whether the metrics system should be logging performance data.
-static thread_local rome::b8 recursionGuard = false;  ///< Used to prevent circular new / delete calls.
+static constinit std::atomic_bool metricsRunning = false;       ///< Whether the metrics system should be logging performance data.
+static constinit thread_local rome::b8 recursionGuard = false;  ///< Used to prevent circular new / delete calls.
 
-void* operator new(size_t size) {
-    if (!metricsRunning) {
-        return std::malloc(size);
-    }
-    if (!rome::core::Metrics::getInstance().isRegistered() || !rome::core::Metrics::getInstance().isMemoryTracking()) {
-        return std::malloc(size);
-    }
-    if (!recursionGuard) {
-        recursionGuard = true;
-        void* ptr = std::malloc(size);
-        if (!ptr) {
-            recursionGuard = false;
-            throw std::bad_alloc();
+namespace {
+    class TrackingGuard final {
+        public:
+        TrackingGuard() noexcept : previous(std::exchange(recursionGuard, true)) {}
+        ~TrackingGuard() { recursionGuard = previous; }
+
+        TrackingGuard(const TrackingGuard&) = delete;
+        TrackingGuard(TrackingGuard&&) = delete;
+        TrackingGuard& operator=(const TrackingGuard&) = delete;
+        TrackingGuard& operator=(TrackingGuard&&) = delete;
+
+        private:
+        rome::b8 previous;
+    };
+
+    void* allocateMemory(std::size_t size) {
+        void* ptr;
+        while (!(ptr = std::malloc(size == 0 ? 1 : size))) {
+            const auto handler = std::get_new_handler();
+            if (!handler) throw std::bad_alloc();
+            handler();
         }
 
-        rome::core::Metrics::getInstance().registerAllocation(ptr, static_cast<rome::u64>(size));
-        recursionGuard = false;
-        return ptr;
-    }
-    return std::malloc(size);
-}
-
-void operator delete(void* ptr) noexcept {
-    if (!metricsRunning) {
-        std::free(ptr);
-        return;
-    }
-    if (!rome::core::Metrics::getInstance().isRegistered() || !rome::core::Metrics::getInstance().isMemoryTracking()) {
-        std::free(ptr);
-        return;
-    }
-    if (!recursionGuard) {
-        recursionGuard = true;
-        rome::core::Metrics::getInstance().registerDeallocation(ptr);
-        recursionGuard = false;
-    }
-    std::free(ptr);
-}
-
-void* operator new[](size_t size) {
-    if (!metricsRunning) {
-        return std::malloc(size);
-    }
-    if (!rome::core::Metrics::getInstance().isRegistered() || !rome::core::Metrics::getInstance().isMemoryTracking()) {
-        return std::malloc(size);
-    }
-    if (!recursionGuard) {
-        recursionGuard = true;
-        void* ptr = std::malloc(size);
-        if (!ptr) {
-            recursionGuard = false;
-            throw std::bad_alloc();
+        if (!recursionGuard && metricsRunning.load(std::memory_order_relaxed)) {
+            TrackingGuard guard;
+            try {
+                auto& metrics = rome::core::Metrics::getInstance();
+                if (metrics.isRegistered() && metrics.isMemoryTracking()) {
+                    metrics.registerAllocation(ptr, static_cast<rome::u64>(size));
+                }
+            } catch (...) {
+                free(ptr);
+                throw;
+            }
         }
-
-        rome::core::Metrics::getInstance().registerAllocation(ptr, static_cast<rome::u64>(size));
-        recursionGuard = false;
         return ptr;
     }
 
-    return std::malloc(size);
-}
+    void deallocateMemory(void* ptr) noexcept {
+        if (!ptr) return;
 
-void operator delete[](void* ptr) noexcept {
-    if (!metricsRunning) {
-        std::free(ptr);
-        return;
+        if (!recursionGuard && metricsRunning.load(std::memory_order_relaxed)) {
+            TrackingGuard guard;
+            auto& metrics = rome::core::Metrics::getInstance();
+            if (metrics.isRegistered()) {
+                metrics.registerDeallocation(ptr);
+            }
+        }
+        free(ptr);
     }
-    if (!rome::core::Metrics::getInstance().isRegistered() || !rome::core::Metrics::getInstance().isMemoryTracking()) {
-        std::free(ptr);
-        return;
-    }
-    if (!recursionGuard) {
-        recursionGuard = true;
-        rome::core::Metrics::getInstance().registerDeallocation(ptr);
-        recursionGuard = false;
-    }
-    std::free(ptr);
-}
+}  // namespace
+
+void* operator new(std::size_t size) { return allocateMemory(size); }
+
+void* operator new[](std::size_t size) { return allocateMemory(size); }
+
+void operator delete(void* ptr) noexcept { deallocateMemory(ptr); }
+
+void operator delete[](void* ptr) noexcept { deallocateMemory(ptr); }
+
+void operator delete(void* ptr, std::size_t) noexcept { deallocateMemory(ptr); }
+
+void operator delete[](void* ptr, std::size_t) noexcept { deallocateMemory(ptr); }
 
 namespace rome::core {
-    Metrics::~Metrics() {
-        metricsRunning = false;
-        for (const auto& [thread, metrics] : threadMetrics) {
-            delete metrics;
-        }
+    constinit thread_local Metrics::ThreadMetrics* Metrics::localMetrics = nullptr;
+
+    Metrics& Metrics::getInstance() {
+        static Metrics instance;
+        return instance;
     }
 
+    Metrics::~Metrics() { stop(); }
+
     void Metrics::start() {
+        TrackingGuard guard;
         RM_DEBUG("Starting metrics");
-        metricsRunning = true;
+        metricsRunning.store(true, std::memory_order_relaxed);
         RM_DEBUG("Metrics started");
     }
 
-    void Metrics::stop() { metricsRunning = false; }
+    void Metrics::stop() noexcept { metricsRunning.store(false, std::memory_order_relaxed); }
+
+    b8 Metrics::isRunning() noexcept { return metricsRunning.load(std::memory_order_relaxed); }
 
     void Metrics::registerAllocation(void* ptr, u64 size) {
-        if (!ptr) return;
+        if (!ptr || !localMetrics) return;
 
-        std::lock_guard<std::mutex> lock(registrarMutex);
-        ThreadMetrics* metrics = threadMetrics[ThreadInfo::getLocalID()];
-        metrics->allocations[ptr] = size;
-        metrics->currentBytes += size;
-        metrics->totalBytes += size;
-        metrics->totalAllocations++;
-        if (metrics->currentBytes > metrics->peakBytes) {
-            metrics->peakBytes = metrics->currentBytes;
+        TrackingGuard guard;
+        auto& metrics = *localMetrics;
+        const auto [it, inserted] = metrics.allocations.try_emplace(ptr, size);
+        if (!inserted) return;
+
+        const u64 current = metrics.currentBytes.load(std::memory_order_relaxed) + size;
+        metrics.currentBytes.store(current, std::memory_order_relaxed);
+        metrics.totalBytes.store(metrics.totalBytes.load(std::memory_order_relaxed) + size, std::memory_order_relaxed);
+        metrics.totalAllocations.store(metrics.totalAllocations.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+        if (current > metrics.peakBytes.load(std::memory_order_relaxed)) {
+            metrics.peakBytes.store(current, std::memory_order_relaxed);
         }
     }
+    void Metrics::registerDeallocation(void* ptr) noexcept {
+        if (!ptr || !localMetrics) return;
 
-    void Metrics::registerDeallocation(void* ptr) {
-        if (!ptr) {
-            RM_WARN("Attempted to deallocate a null pointer");
-            return;
-        }
+        TrackingGuard guard;
+        auto& metrics = *localMetrics;
+        const auto it = metrics.allocations.find(ptr);
+        if (it == metrics.allocations.end()) return;
 
-        std::lock_guard<std::mutex> lock(registrarMutex);
-        ThreadMetrics* metrics = threadMetrics[ThreadInfo::getLocalID()];
-        auto it = metrics->allocations.find(ptr);
-        if (it != metrics->allocations.end()) {
-            u64 size = it->second;
-            metrics->currentBytes -= size;
-            metrics->allocations.erase(it);
-            return;
+        const u64 current = metrics.currentBytes.load(std::memory_order_relaxed);
+        const u64 size = it->second;
+        metrics.currentBytes.store(current >= size ? current - size : 0, std::memory_order_relaxed);
+        metrics.totalDeallocations.store(metrics.totalDeallocations.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+        metrics.allocations.erase(it);
+    }
+
+    Metrics::ThreadMetrics& Metrics::getThreadMetricsUnlocked(UUID thread) const {
+        const auto it = threadMetrics.find(thread);
+        if (it == threadMetrics.end()) {
+            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
+        return const_cast<ThreadMetrics&>(it->second);
     }
 
     void Metrics::report() const {
-        RM_INFO("Memory metrics:");
-        for (const auto& [thread, metrics] : threadMetrics) {
-            RM_INFO(getMemoryMetrics(thread).c_str());
+        TrackingGuard guard;
+        std::vector<std::string> reports;
+        {
+            std::lock_guard<std::mutex> lock(registrarMutex);
+            reports.reserve(threadMetrics.size() + 1);
+            for (const auto& [thread, metrics] : threadMetrics) {
+                reports.emplace_back(formatThreadMetrics(metrics));
+            }
+            reports.emplace_back(getGlobalMemoryMetricsUnlocked());
         }
-        RM_INFO(getGlobalMemoryMetrics().c_str());
+
+        RM_INFO("Memory metrics:");
+        for (const auto& message : reports) {
+            RM_INFO(message.c_str());
+        }
+    }
+
+    std::string Metrics::formatThreadMetrics(const ThreadMetrics& metrics) {
+        return std::format(
+            "Thread (\"{}\") heap metrics:\n"
+            "          - Total allocated       {}\n"
+            "          - Peak tracked          {}\n"
+            "          - Current tracked       {}\n"
+            "          - Total allocations     {}\n"
+            "          - Matched deallocations {}",
+            metrics.alias, formatBytes(metrics.totalBytes.load(std::memory_order_relaxed)),
+            formatBytes(metrics.peakBytes.load(std::memory_order_relaxed)), formatBytes(metrics.currentBytes.load(std::memory_order_relaxed)),
+            metrics.totalAllocations.load(std::memory_order_relaxed), metrics.totalDeallocations.load(std::memory_order_relaxed));
     }
 
     std::string Metrics::getMemoryMetrics(UUID thread) const {
-        if (!isRegistered(thread)) {
-            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
-        }
-        return "Thread (\"" + threadMetrics.at(thread)->alias + "\") heap metrics:\n          - Total               " +
-               std::to_string(getTotalBytes(thread)) + " B\n          - Peak                " + std::to_string(getPeakBytes(thread)) +
-               " B\n          - Current / leaked    " + std::to_string(getCurrentBytes(thread)) + " B\n          - Total allocations   " +
-               std::to_string(getTotalAllocations(thread)) + "\n          - Total deallocations " +
-               std::to_string(getTotalAllocations(thread) - getMissingDeallocations(thread));
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
+        return formatThreadMetrics(getThreadMetricsUnlocked(thread));
     }
 
-    std::string Metrics::getMemoryMetrics() const { return getMemoryMetrics(ThreadInfo::getLocalID()); }
+    std::string Metrics::getMemoryMetrics() const {
+        TrackingGuard guard;
+        if (!localMetrics) {
+            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
+        }
+        return formatThreadMetrics(*localMetrics);
+    }
+
+    std::string Metrics::getGlobalMemoryMetricsUnlocked() const {
+        u64 currentBytes = 0;
+        u64 totalBytes = 0;
+        u64 totalAllocations = 0;
+        u64 totalDeallocations = 0;
+        for (const auto& [thread, metrics] : threadMetrics) {
+            currentBytes += metrics.currentBytes.load(std::memory_order_relaxed);
+            totalBytes += metrics.totalBytes.load(std::memory_order_relaxed);
+            totalAllocations += metrics.totalAllocations.load(std::memory_order_relaxed);
+            totalDeallocations += metrics.totalDeallocations.load(std::memory_order_relaxed);
+        }
+        return std::format(
+            "Global heap metrics:\n"
+            "          - Total allocated       {}\n"
+            "          - Current tracked       {}\n"
+            "          - Total allocations     {}\n"
+            "          - Matched deallocations {}",
+            formatBytes(totalBytes), formatBytes(currentBytes), totalAllocations, totalDeallocations);
+    }
 
     std::string Metrics::getGlobalMemoryMetrics() const {
-        return "Global heap metrics:\n          - Total               " + std::to_string(getGlobalTotalBytes()) +
-               " B\n          - Peak                " + std::to_string(getGlobalPeakBytes()) + " B\n          - Current / leaked    " +
-               std::to_string(getGlobalCurrentBytes()) + " B\n          - Total allocations   " + std::to_string(getGlobalTotalAllocations()) +
-               "\n          - Total deallocations " + std::to_string(getGlobalTotalAllocations() - getGlobalMissingDeallocations());
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
+        return getGlobalMemoryMetricsUnlocked();
     }
 
-    const std::string& Metrics::getThreadAlias(UUID thread) const {
-        if (!isRegistered(thread)) {
+    std::string Metrics::getThreadAlias(UUID thread) const {
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
+        return getThreadMetricsUnlocked(thread).alias;
+    }
+
+    std::string_view Metrics::getThreadAlias() const {
+        if (!localMetrics) {
             THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
-        return threadMetrics.at(thread)->alias;
+        return localMetrics->alias;
     }
-
-    const std::string& Metrics::getThreadAlias() const { return getThreadAlias(ThreadInfo::getLocalID()); }
 
     u64 Metrics::getCurrentBytes(UUID thread) const {
-        if (!isRegistered(thread)) {
-            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
-        }
-        return threadMetrics.at(thread)->currentBytes;
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
+        return getThreadMetricsUnlocked(thread).currentBytes.load(std::memory_order_relaxed);
     }
 
-    u64 Metrics::getCurrentBytes() const { return getCurrentBytes(ThreadInfo::getLocalID()); }
+    u64 Metrics::getCurrentBytes() const {
+        if (!localMetrics) {
+            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
+        }
+        return localMetrics->currentBytes.load(std::memory_order_relaxed);
+    }
 
     u64 Metrics::getGlobalCurrentBytes() const {
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
         u64 currentBytes = 0;
         for (const auto& [thread, metrics] : threadMetrics) {
-            currentBytes += threadMetrics.at(thread)->currentBytes;
+            currentBytes += metrics.currentBytes.load(std::memory_order_relaxed);
         }
         return currentBytes;
     }
 
     u64 Metrics::getPeakBytes(UUID thread) const {
-        if (!isRegistered(thread)) {
-            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
-        }
-        return threadMetrics.at(thread)->peakBytes;
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
+        return getThreadMetricsUnlocked(thread).peakBytes.load(std::memory_order_relaxed);
     }
 
-    u64 Metrics::getPeakBytes() const { return getPeakBytes(ThreadInfo::getLocalID()); }
-
-    u64 Metrics::getGlobalPeakBytes() const {
-        u64 peakBytes = 0;
-        for (const auto& [thread, metrics] : threadMetrics) {
-            peakBytes += threadMetrics.at(thread)->peakBytes;
+    u64 Metrics::getPeakBytes() const {
+        if (!localMetrics) {
+            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
-        return peakBytes;
+        return localMetrics->peakBytes.load(std::memory_order_relaxed);
     }
 
     u64 Metrics::getTotalBytes(UUID thread) const {
-        if (!isRegistered(thread)) {
-            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
-        }
-        return threadMetrics.at(thread)->totalBytes;
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
+        return getThreadMetricsUnlocked(thread).totalBytes.load(std::memory_order_relaxed);
     }
 
-    u64 Metrics::getTotalBytes() const { return getTotalBytes(ThreadInfo::getLocalID()); }
+    u64 Metrics::getTotalBytes() const {
+        if (!localMetrics) {
+            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
+        }
+        return localMetrics->totalBytes.load(std::memory_order_relaxed);
+    }
 
     u64 Metrics::getGlobalTotalBytes() const {
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
         u64 totalBytes = 0;
         for (const auto& [thread, metrics] : threadMetrics) {
-            totalBytes += threadMetrics.at(thread)->totalBytes;
+            totalBytes += metrics.totalBytes.load(std::memory_order_relaxed);
         }
         return totalBytes;
     }
 
     u64 Metrics::getTotalAllocations(UUID thread) const {
-        if (!isRegistered(thread)) {
-            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
-        }
-        return threadMetrics.at(thread)->totalAllocations;
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
+        return getThreadMetricsUnlocked(thread).totalAllocations.load(std::memory_order_relaxed);
     }
 
-    u64 Metrics::getTotalAllocations() const { return getTotalAllocations(ThreadInfo::getLocalID()); }
+    u64 Metrics::getTotalAllocations() const {
+        if (!localMetrics) {
+            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
+        }
+        return localMetrics->totalAllocations.load(std::memory_order_relaxed);
+    }
 
     u64 Metrics::getGlobalTotalAllocations() const {
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
         u64 totalAllocations = 0;
         for (const auto& [thread, metrics] : threadMetrics) {
-            totalAllocations += threadMetrics.at(thread)->totalAllocations;
+            totalAllocations += metrics.totalAllocations.load(std::memory_order_relaxed);
         }
         return totalAllocations;
     }
 
     u64 Metrics::getMissingDeallocations(UUID thread) const {
-        if (!isRegistered(thread)) {
-            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
-        }
-        return threadMetrics.at(thread)->allocations.size();
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
+        const auto& metrics = getThreadMetricsUnlocked(thread);
+        const u64 deallocations = metrics.totalDeallocations.load(std::memory_order_relaxed);
+        const u64 allocations = metrics.totalAllocations.load(std::memory_order_relaxed);
+        return allocations >= deallocations ? allocations - deallocations : 0;
     }
 
-    u64 Metrics::getMissingDeallocations() const { return getMissingDeallocations(ThreadInfo::getLocalID()); }
+    u64 Metrics::getMissingDeallocations() const {
+        if (!localMetrics) {
+            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
+        }
+        return static_cast<u64>(localMetrics->allocations.size());
+    }
 
     u64 Metrics::getGlobalMissingDeallocations() const {
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
         u64 missingDeallocations = 0;
         for (const auto& [thread, metrics] : threadMetrics) {
-            missingDeallocations += threadMetrics.at(thread)->allocations.size();
+            const u64 deallocations = metrics.totalDeallocations.load(std::memory_order_relaxed);
+            const u64 allocations = metrics.totalAllocations.load(std::memory_order_relaxed);
+            if (allocations >= deallocations) {
+                missingDeallocations += allocations - deallocations;
+            }
         }
         return missingDeallocations;
     }
 
     b8 Metrics::isMemoryTracking(UUID thread) const {
-        if (!isRegistered(thread)) {
-            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
-        }
-        return threadMetrics.at(thread)->memoryLogging;
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
+        return getThreadMetricsUnlocked(thread).memoryLogging.load(std::memory_order_relaxed);
     }
 
     b8 Metrics::isMemoryTracking() const {
-        if (!isRegistered(ThreadInfo::getLocalID())) {
+        if (!localMetrics) {
             THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
-        return threadMetrics.at(ThreadInfo::getLocalID())->memoryLogging;
+        return localMetrics->memoryLogging.load(std::memory_order_relaxed);
     }
 
     void Metrics::setIsMemoryTracking(UUID thread, b8 isTracking) const {
-        if (!isRegistered(thread)) {
-            THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
-        }
-        threadMetrics.at(thread)->memoryLogging = isTracking;
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
+        getThreadMetricsUnlocked(thread).memoryLogging.store(isTracking, std::memory_order_relaxed);
     }
 
     void Metrics::setIsMemoryTracking(b8 isTracking) const {
-        if (!isRegistered(ThreadInfo::getLocalID())) {
+        if (!localMetrics) {
             THROW_CORE_EXCEPTION(Exception::Type::NotFound, "Thread ID not registered");
         }
-        threadMetrics.at(ThreadInfo::getLocalID())->memoryLogging = isTracking;
+        localMetrics->memoryLogging.store(isTracking, std::memory_order_relaxed);
     }
 
-    void Metrics::registerThread(const std::string& alias) {
-        std::lock_guard<std::mutex> lock(registrarMutex);
-        if (isRegistered(ThreadInfo::getLocalID())) {
+    void Metrics::registerThread(std::string_view alias) {
+        TrackingGuard guard;
+        if (localMetrics) {
             RM_WARN("Thread already registered");
             return;
         }
 
-        threadMetrics[ThreadInfo::getLocalID()] = new ThreadMetrics();
-        threadMetrics[ThreadInfo::getLocalID()]->alias = alias;
+        const UUID thread = ThreadInfo::getLocalID();
+        bool inserted = false;
+        {
+            std::lock_guard<std::mutex> lock(registrarMutex);
+            const auto [it, success] = threadMetrics.try_emplace(thread);
+            inserted = success;
+            if (inserted) {
+                try {
+                    it->second.alias = alias;
+                } catch (...) {
+                    threadMetrics.erase(it);
+                    throw;
+                }
+                localMetrics = &it->second;
+            }
+        }
+        if (!inserted) {
+            RM_WARN("Thread ID already registered");
+        }
     }
 
     void Metrics::unregisterThread() {
-        std::lock_guard<std::mutex> lock(registrarMutex);
-        if (!isRegistered(ThreadInfo::getLocalID())) {
+        TrackingGuard guard;
+        if (!localMetrics) {
             RM_WARN("Thread not registered");
             return;
         }
 
-        delete threadMetrics[ThreadInfo::getLocalID()];
-        threadMetrics.erase(ThreadInfo::getLocalID());
+        const UUID thread = ThreadInfo::getLocalID();
+        std::lock_guard<std::mutex> lock(registrarMutex);
+        localMetrics = nullptr;
+        threadMetrics.erase(thread);
     }
 
-    b8 Metrics::isRegistered(UUID thread) const { return threadMetrics.find(thread) != threadMetrics.end(); }
+    b8 Metrics::isRegistered(UUID thread) const {
+        TrackingGuard guard;
+        std::lock_guard<std::mutex> lock(registrarMutex);
+        return threadMetrics.contains(thread);
+    }
 
-    b8 Metrics::isRegistered() const { return threadMetrics.find(ThreadInfo::getLocalID()) != threadMetrics.end(); }
+    b8 Metrics::isRegistered() const noexcept { return localMetrics != nullptr; }
 
     std::string Metrics::formatBytes(u64 bytes) {
         if (bytes >= GiB) {
@@ -320,7 +418,6 @@ namespace rome::core {
         if (bytes >= KiB) {
             return std::format("{} bytes ({:.2f} KiB)", bytes, static_cast<f64>(bytes) / KiB);
         }
-
         return std::format("{} bytes", bytes);
     }
 

@@ -1,7 +1,8 @@
+#include "rm/debug/metrics.hpp"
+
 #include <gtest/gtest.h>
 
 #include "rm/debug/exception.hpp"
-#include "rm/debug/metrics.hpp"
 
 using namespace rome;
 using namespace rome::core;
@@ -45,7 +46,7 @@ TEST(Metrics, RegisterAllocation_WhenRegistered_TracksCounters) {
     metrics.unregisterThread();
 }
 
-TEST(Metrics, Getters_WhenUnregistered_Throw) {
+TEST(Metrics, Getters_WhenUnregistered_NoThrow) {
     Metrics& metrics = Metrics::getInstance();
     if (metrics.isRegistered()) metrics.unregisterThread();
 
