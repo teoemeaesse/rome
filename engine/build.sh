@@ -1,40 +1,36 @@
-#!/bin/bash
-set -e
+#!/usr/bin/env bash
+set -euo pipefail
 
 GREEN='\033[0;32m'
 RED='\033[0;31m'
 NC='\033[0m'
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 usage() {
     echo -e "Usage: $0 [options]"
     echo "Options:"
-    echo "  --release, -f              Build in release mode with optimizations."
-    echo "  --core-prefix <path>       Path to core install prefix (dist folder). Default: ../../dist"
-    echo "  --help, -h                 Display this help message."
+    echo "  --release, -f           Build in Release mode (default: Debug)"
+    echo "  --core-prefix <path>    Core install prefix (default: ../build/core-package)"
+    echo "  --help, -h              Show this help"
 }
 
-RELEASE=0
-CORE_PREFIX="../../dist"
+BUILD_TYPE="Debug"
+CORE_PREFIX="${SCRIPT_DIR}/../build/core-package"
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --release|-f)
-            RELEASE=1
-            shift
-            ;;
+        --release|-f) BUILD_TYPE="Release"; shift ;;
         --core-prefix)
             shift
-            if [ -z "$1" ]; then
+            if [ -z "${1:-}" ]; then
                 echo -e "${RED}--core-prefix requires a path.${NC}"
                 exit 1
             fi
             CORE_PREFIX="$1"
             shift
             ;;
-        --help|-h)
-            usage
-            exit 0
-            ;;
+        --help|-h) usage; exit 0 ;;
         *)
             echo -e "${RED}Unknown option: $1${NC}"
             usage
@@ -43,19 +39,22 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-echo -e "${GREEN}Creating build directory for engine and entering it...${NC}"
-mkdir -p build
-cd build || { echo -e "${RED}Failed to enter engine/build directory. Exiting...${NC}"; exit 1; }
+if [ ! -d "$CORE_PREFIX" ]; then
+    echo -e "${RED}Core prefix not found: ${CORE_PREFIX}. Run ./build.sh from the repository root first.${NC}"
+    exit 1
+fi
+CORE_PREFIX="$(cd "$CORE_PREFIX" && pwd)"
 
-if [ "$RELEASE" -eq 1 ]; then
-    echo -e "${GREEN}Configuring engine for release build...${NC}"
-    cmake -DCMAKE_BUILD_TYPE=Release -DCORE_PREFIX="$CORE_PREFIX" ..
-else
-    echo -e "${GREEN}Configuring engine for debug build...${NC}"
-    cmake -DCMAKE_BUILD_TYPE=Debug -DCORE_PREFIX="$CORE_PREFIX" ..
+if command -v ninja >/dev/null 2>&1; then
+    export CMAKE_GENERATOR=Ninja
 fi
 
-echo -e "${GREEN}Building engine module...${NC}"
-cmake --build .
+echo -e "${GREEN}Configuring engine (type=${BUILD_TYPE})...${NC}"
+cmake -S "$SCRIPT_DIR" -B "${SCRIPT_DIR}/build" \
+    -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
+    -DCORE_PREFIX="${CORE_PREFIX}"
 
-echo -e "${GREEN}Engine build script completed.${NC}"
+echo -e "${GREEN}Building engine...${NC}"
+cmake --build "${SCRIPT_DIR}/build" --parallel "$(getconf _NPROCESSORS_ONLN)"
+
+echo -e "${GREEN}Done.${NC}"

@@ -1,17 +1,16 @@
-#!/bin/bash
-set -e
+#!/usr/bin/env bash
+set -euo pipefail
 
 GREEN='\033[0;32m'
 RED='\033[0;31m'
 YELLOW='\033[0;33m'
 NC='\033[0m'
 
-BUILD_TYPE="standard"
-BUILD_FLAG_FILE=".last_build"
+BUILD_STAMP="standard"
+BUILD_STAMP_FILE=".last_build"
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BUILD_DIR="${PROJECT_ROOT}/build"
-CORE_PREFIX="${BUILD_DIR}/core-package"
+CORE_PREFIX="${PROJECT_ROOT}/build/core-package"
 DIST_DIR="${PROJECT_ROOT}/dist"
 
 usage() {
@@ -23,7 +22,7 @@ usage() {
     echo "  --help, -h       Display this help message."
 }
 
-RELEASE=0
+RELEASE_FLAG=""
 TESTS=0
 DIST=0
 
@@ -32,11 +31,11 @@ cd "$PROJECT_ROOT"
 for arg in "$@"; do
     case "$arg" in
         --release|-f)
-            RELEASE=1
+            RELEASE_FLAG="--release"
             ;;
         --tests|-t)
             TESTS=1
-            BUILD_TYPE="tests"
+            BUILD_STAMP="tests"
             ;;
         --dist|-d)
             DIST=1
@@ -53,25 +52,21 @@ for arg in "$@"; do
     esac
 done
 
-RELEASE_FLAG=""
-if [ "$RELEASE" -eq 1 ]; then
-    RELEASE_FLAG="--release"
+if [ -n "$RELEASE_FLAG" ]; then
+    BUILD_STAMP="${BUILD_STAMP}-Release"
+else
+    BUILD_STAMP="${BUILD_STAMP}-Debug"
 fi
 
-TESTS_FLAG=""
-if [ "$TESTS" -eq 1 ]; then
-    TESTS_FLAG="--tests"
-fi
-
-if [ -f "$BUILD_FLAG_FILE" ]; then
-    LAST_BUILD_TYPE=$(cat "$BUILD_FLAG_FILE")
-    if [ "$LAST_BUILD_TYPE" != "$BUILD_TYPE" ]; then
-        echo -e "${YELLOW}Build type has changed (last: $LAST_BUILD_TYPE, current: $BUILD_TYPE). Cleaning up...${NC}"
+if [ -f "$BUILD_STAMP_FILE" ]; then
+    LAST_BUILD_STAMP=$(cat "$BUILD_STAMP_FILE")
+    if [ "$LAST_BUILD_STAMP" != "$BUILD_STAMP" ]; then
+        echo -e "${YELLOW}Build type has changed (last: $LAST_BUILD_STAMP, current: $BUILD_STAMP). Cleaning up...${NC}"
         ./clean.sh
     fi
 fi
 
-echo "$BUILD_TYPE" > "$BUILD_FLAG_FILE"
+echo "$BUILD_STAMP" > "$BUILD_STAMP_FILE"
 
 package_dist() {
     echo -e "${GREEN}Creating distribution package at ${DIST_DIR}...${NC}"
@@ -86,7 +81,6 @@ package_dist() {
         cp "${PROJECT_ROOT}/sandbox/bin/sandbox" "${DIST_DIR}/bin/"
         if command -v install_name_tool >/dev/null 2>&1; then
             install_name_tool -delete_rpath "${CORE_PREFIX}/lib" "${DIST_DIR}/bin/sandbox" 2>/dev/null || true
-            install_name_tool -delete_rpath "${DIST_DIR}/lib" "${DIST_DIR}/bin/sandbox" 2>/dev/null || true
             install_name_tool -add_rpath "@loader_path/../lib" "${DIST_DIR}/bin/sandbox" 2>/dev/null || true
         fi
     fi
@@ -112,16 +106,11 @@ package_dist() {
         fi
 
         for plugin_lib in "${plugin_dir}"/bin/*.dylib "${plugin_dir}"/bin/*.so; do
-            if [ ! -f "$plugin_lib" ]; then
-                continue
-            fi
-
             packaged_plugin_lib="${DIST_DIR}/lib/plugins/$(basename "$plugin_lib")"
             cp "$plugin_lib" "$packaged_plugin_lib"
 
             if command -v install_name_tool >/dev/null 2>&1; then
                 install_name_tool -delete_rpath "${CORE_PREFIX}/lib" "$packaged_plugin_lib" 2>/dev/null || true
-                install_name_tool -delete_rpath "${DIST_DIR}/lib" "$packaged_plugin_lib" 2>/dev/null || true
                 install_name_tool -add_rpath "@loader_path/.." "$packaged_plugin_lib" 2>/dev/null || true
             fi
         done
@@ -132,40 +121,25 @@ package_dist() {
 }
 
 echo -e "${GREEN}Building core module...${NC}"
-if [ "$TESTS" -eq 0 ]; then
+if [ "$TESTS" -eq 1 ]; then
+    (cd core && ./build.sh $RELEASE_FLAG --tests)
+    echo -e "${GREEN}Test results:${NC}"
+    cat core/build/Testing/Temporary/LastTest.log
+    echo -e "${YELLOW}Skipping sandbox because tests are enabled.${NC}"
+    if [ "$DIST" -eq 1 ]; then
+        echo -e "${YELLOW}Skipping dist package because tests are enabled.${NC}"
+    fi
+else
     rm -rf "$CORE_PREFIX"
     mkdir -p "$CORE_PREFIX"
     (cd core && ./build.sh $RELEASE_FLAG --install --prefix "$CORE_PREFIX")
-else
-    (cd core && ./build.sh $RELEASE_FLAG $TESTS_FLAG)
-fi
 
-echo -e "${GREEN}Core build completed.${NC}"
-
-if [ "$TESTS" -eq 0 ]; then
-    echo -e "${GREEN}Building engine module (CORE_PREFIX=${CORE_PREFIX})...${NC}"
-    (cd engine && ./build.sh $RELEASE_FLAG --core-prefix "$CORE_PREFIX")
-
-    echo -e "${GREEN}Building sandbox module...${NC}"
+    echo -e "${GREEN}Building sandbox and engine plugins...${NC}"
     (cd sandbox && ./build.sh $RELEASE_FLAG --core-prefix "$CORE_PREFIX")
 
     if [ "$DIST" -eq 1 ]; then
         package_dist
     fi
-else
-    echo -e "${YELLOW}Skipping engine and sandbox modules because tests are enabled.${NC}"
-    if [ "$DIST" -eq 1 ]; then
-        echo -e "${YELLOW}Skipping dist package because tests are enabled.${NC}"
-    fi
 fi
 
 echo -e "${GREEN}Root build script completed.${NC}"
-
-if [ "$TESTS" -eq 1 ]; then
-    echo -e "${GREEN}Test results:${NC}"
-    if [ -f "./core/build/Testing/Temporary/LastTest.log" ]; then
-        cat ./core/build/Testing/Temporary/LastTest.log
-    else
-        echo -e "${YELLOW}No LastTest.log found. Tests may not have run (ctest).${NC}"
-    fi
-fi
