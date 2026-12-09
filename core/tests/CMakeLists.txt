@@ -29,7 +29,8 @@ target_compile_definitions(
     core_tests
     PRIVATE RM_TEST_PLUGIN_PATH="$<TARGET_FILE:core_test_plugin>"
             RM_TEST_DEPENDENT_PLUGIN_PATH="$<TARGET_FILE:core_dependent_plugin>")
-add_test(NAME CoreTests COMMAND core_tests)
+include(GoogleTest)
+gtest_discover_tests(core_tests DISCOVERY_MODE PRE_TEST)
 
 # macOS debug code signing
 if(APPLE AND CMAKE_BUILD_TYPE STREQUAL "Debug")

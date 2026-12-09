@@ -123,8 +123,6 @@ package_dist() {
 echo -e "${GREEN}Building core module...${NC}"
 if [ "$TESTS" -eq 1 ]; then
     (cd core && ./build.sh $RELEASE_FLAG --tests)
-    echo -e "${GREEN}Test results:${NC}"
-    cat core/build/Testing/Temporary/LastTest.log
     echo -e "${YELLOW}Skipping sandbox because tests are enabled.${NC}"
     if [ "$DIST" -eq 1 ]; then
         echo -e "${YELLOW}Skipping dist package because tests are enabled.${NC}"
