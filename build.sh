@@ -87,6 +87,8 @@ package_dist() {
         if command -v install_name_tool >/dev/null 2>&1; then
             install_name_tool -delete_rpath "${CORE_PREFIX}/lib" "${DIST_DIR}/bin/sandbox" 2>/dev/null || true
             install_name_tool -add_rpath "@loader_path/../lib" "${DIST_DIR}/bin/sandbox" 2>/dev/null || true
+            codesign --force --sign - --preserve-metadata=entitlements "${DIST_DIR}/bin/sandbox" 2>/dev/null
+            codesign --verify "${DIST_DIR}/bin/sandbox"
         fi
     fi
 
@@ -117,6 +119,8 @@ package_dist() {
             if command -v install_name_tool >/dev/null 2>&1; then
                 install_name_tool -delete_rpath "${CORE_PREFIX}/lib" "$packaged_plugin_lib" 2>/dev/null || true
                 install_name_tool -add_rpath "@loader_path/.." "$packaged_plugin_lib" 2>/dev/null || true
+                codesign --force --sign - --preserve-metadata=entitlements "$packaged_plugin_lib" 2>/dev/null
+                codesign --verify "$packaged_plugin_lib"
             fi
         done
     done
