@@ -7,7 +7,16 @@
 using namespace rome;
 using namespace rome::core;
 
-TEST(Metrics, RegisterThread_CurrentThread_OK) {
+class MetricsTest : public ::testing::Test {
+    protected:
+    void SetUp() override {
+#ifndef RM_METRICS
+        GTEST_SKIP() << "Metrics tests disabled because core was built without RM_METRICS";
+#endif
+    }
+};
+
+TEST_F(MetricsTest, RegisterThread_CurrentThread_OK) {
     Metrics& metrics = Metrics::getInstance();
     if (metrics.isRegistered()) metrics.unregisterThread();
 
@@ -21,7 +30,7 @@ TEST(Metrics, RegisterThread_CurrentThread_OK) {
     EXPECT_FALSE(metrics.isRegistered());
 }
 
-TEST(Metrics, RegisterAllocation_WhenRegistered_TracksCounters) {
+TEST_F(MetricsTest, RegisterAllocation_WhenRegistered_TracksCounters) {
     Metrics& metrics = Metrics::getInstance();
     if (metrics.isRegistered()) metrics.unregisterThread();
     metrics.registerThread("MetricsAllocationTest");
@@ -46,7 +55,7 @@ TEST(Metrics, RegisterAllocation_WhenRegistered_TracksCounters) {
     metrics.unregisterThread();
 }
 
-TEST(Metrics, Getters_WhenUnregistered_NoThrow) {
+TEST_F(MetricsTest, Getters_WhenUnregistered_NoThrow) {
     Metrics& metrics = Metrics::getInstance();
     if (metrics.isRegistered()) metrics.unregisterThread();
 

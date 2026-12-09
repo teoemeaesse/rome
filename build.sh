@@ -18,11 +18,13 @@ usage() {
     echo "Options:"
     echo "  --release, -f    Build in release mode with optimizations."
     echo "  --tests, -t      Build core tests."
+    echo "  --no-metrics     Build without RM_METRICS."
     echo "  --dist, -d       Create a distributable package in ./dist."
     echo "  --help, -h       Display this help message."
 }
 
 RELEASE_FLAG=""
+METRICS_FLAG=""
 TESTS=0
 DIST=0
 
@@ -36,6 +38,9 @@ for arg in "$@"; do
         --tests|-t)
             TESTS=1
             BUILD_STAMP="tests"
+            ;;
+        --no-metrics)
+            METRICS_FLAG="--no-metrics"
             ;;
         --dist|-d)
             DIST=1
@@ -122,7 +127,7 @@ package_dist() {
 
 echo -e "${GREEN}Building core module...${NC}"
 if [ "$TESTS" -eq 1 ]; then
-    (cd core && ./build.sh $RELEASE_FLAG --tests)
+    (cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG --tests)
     echo -e "${YELLOW}Skipping sandbox because tests are enabled.${NC}"
     if [ "$DIST" -eq 1 ]; then
         echo -e "${YELLOW}Skipping dist package because tests are enabled.${NC}"
@@ -130,7 +135,7 @@ if [ "$TESTS" -eq 1 ]; then
 else
     rm -rf "$CORE_PREFIX"
     mkdir -p "$CORE_PREFIX"
-    (cd core && ./build.sh $RELEASE_FLAG --install --prefix "$CORE_PREFIX")
+    (cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG --install --prefix "$CORE_PREFIX")
 
     echo -e "${GREEN}Building sandbox and engine plugins...${NC}"
     (cd sandbox && ./build.sh $RELEASE_FLAG --core-prefix "$CORE_PREFIX")

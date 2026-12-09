@@ -10,6 +10,7 @@
 #include "rm/debug/exception.hpp"
 #include "rm/debug/log.hpp"
 
+#ifdef RM_METRICS
 static constinit std::atomic_bool metricsRunning = false;       ///< Whether the metrics system should be logging performance data.
 static constinit thread_local rome::b8 recursionGuard = false;  ///< Used to prevent circular new / delete calls.
 
@@ -76,14 +77,20 @@ void operator delete[](void* ptr) noexcept { deallocateMemory(ptr); }
 void operator delete(void* ptr, std::size_t) noexcept { deallocateMemory(ptr); }
 
 void operator delete[](void* ptr, std::size_t) noexcept { deallocateMemory(ptr); }
+#else
+namespace {
+    void logDisabled([[maybe_unused]] const char* function) { RM_DEBUG("Metrics::%s ignored because core was built without RM_METRICS", function); }
+}  // namespace
+#endif
 
 namespace rome::core {
-    constinit thread_local Metrics::ThreadMetrics* Metrics::localMetrics = nullptr;
-
     Metrics& Metrics::getInstance() {
         static Metrics instance;
         return instance;
     }
+
+#ifdef RM_METRICS
+    constinit thread_local Metrics::ThreadMetrics* Metrics::localMetrics = nullptr;
 
     Metrics::~Metrics() { stop(); }
 
@@ -407,6 +414,147 @@ namespace rome::core {
     }
 
     b8 Metrics::isRegistered() const noexcept { return localMetrics != nullptr; }
+#else
+    Metrics::~Metrics() = default;
+
+    void Metrics::start() { logDisabled(__func__); }
+
+    void Metrics::stop() noexcept { logDisabled(__func__); }
+
+    b8 Metrics::isRunning() noexcept {
+        logDisabled(__func__);
+        return false;
+    }
+
+    void Metrics::registerAllocation(void*, u64) { logDisabled(__func__); }
+
+    void Metrics::registerDeallocation(void*) noexcept { logDisabled(__func__); }
+
+    void Metrics::report() const { logDisabled(__func__); }
+
+    std::string Metrics::getMemoryMetrics(UUID) const {
+        logDisabled(__func__);
+        return {};
+    }
+
+    std::string Metrics::getMemoryMetrics() const {
+        logDisabled(__func__);
+        return {};
+    }
+
+    std::string Metrics::getGlobalMemoryMetrics() const {
+        logDisabled(__func__);
+        return {};
+    }
+
+    std::string Metrics::getThreadAlias(UUID) const {
+        logDisabled(__func__);
+        return {};
+    }
+
+    std::string_view Metrics::getThreadAlias() const {
+        logDisabled(__func__);
+        return {};
+    }
+
+    u64 Metrics::getCurrentBytes(UUID) const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getCurrentBytes() const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getGlobalCurrentBytes() const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getPeakBytes(UUID) const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getPeakBytes() const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getTotalBytes(UUID) const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getTotalBytes() const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getGlobalTotalBytes() const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getTotalAllocations(UUID) const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getTotalAllocations() const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getGlobalTotalAllocations() const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getMissingDeallocations(UUID) const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getMissingDeallocations() const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    u64 Metrics::getGlobalMissingDeallocations() const {
+        logDisabled(__func__);
+        return 0;
+    }
+
+    b8 Metrics::isMemoryTracking(UUID) const {
+        logDisabled(__func__);
+        return false;
+    }
+
+    b8 Metrics::isMemoryTracking() const {
+        logDisabled(__func__);
+        return false;
+    }
+
+    void Metrics::setIsMemoryTracking(UUID, b8) const { logDisabled(__func__); }
+
+    void Metrics::setIsMemoryTracking(b8) const { logDisabled(__func__); }
+
+    void Metrics::registerThread(std::string_view) { logDisabled(__func__); }
+
+    void Metrics::unregisterThread() { logDisabled(__func__); }
+
+    b8 Metrics::isRegistered(UUID) const {
+        logDisabled(__func__);
+        return false;
+    }
+
+    b8 Metrics::isRegistered() const noexcept {
+        logDisabled(__func__);
+        return false;
+    }
+#endif
 
     std::string Metrics::formatBytes(u64 bytes) {
         if (bytes >= GiB) {

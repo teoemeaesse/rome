@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 
 option(BUILD_TESTS "Build unit tests" OFF)
 option(BUILD_SHARED_CORE "Build core as a shared library" ON)
+option(ENABLE_METRICS "Define RM_METRICS" ON)
 
 file(GLOB_RECURSE CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
 list(REMOVE_ITEM CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/entry/entry.cpp)
@@ -26,6 +27,9 @@ endif()
 
 target_compile_definitions(core PRIVATE RM_EXPORT_ON RM_ASSERTS_ON
                                         $<$<CONFIG:Debug>:RM_DEBUG_ON>)
+if(ENABLE_METRICS)
+    target_compile_definitions(core PUBLIC RM_METRICS)
+endif()
 
 target_include_directories(
     core
@@ -72,9 +76,10 @@ install(
     INCLUDES
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
-install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/
-        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(DIRECTORY ${JSON_INCLUDE_DIR}/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(
+    DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/ ${JSON_INCLUDE_DIR}/
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    PATTERN ".DS_Store" EXCLUDE)
 
 install(
     EXPORT coreTargets

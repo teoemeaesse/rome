@@ -10,6 +10,7 @@ usage() {
     echo "Options:"
     echo "  --release, -f           Build in Release mode (default: Debug)"
     echo "  --tests, -t             Configure & build tests (BUILD_TESTS=ON), then run them"
+    echo "  --no-metrics            Build without RM_METRICS"
     echo "  --fresh                 Delete build/ before configuring"
     echo "  --install, -i           Install core package after build"
     echo "  --prefix <path>         Install prefix (default: ../dist)"
@@ -18,6 +19,7 @@ usage() {
 
 BUILD_TYPE="Debug"
 BUILD_TESTS="OFF"
+ENABLE_METRICS="ON"
 FRESH=0
 DO_INSTALL=0
 INSTALL_PREFIX="../dist"
@@ -26,6 +28,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --release|-f) BUILD_TYPE="Release"; shift ;;
         --tests|-t)   BUILD_TESTS="ON"; shift ;;
+        --no-metrics) ENABLE_METRICS="OFF"; shift ;;
         --fresh)      FRESH=1; shift ;;
         --install|-i) DO_INSTALL=1; shift ;;
         --prefix)
@@ -55,10 +58,12 @@ if [ $FRESH -eq 1 ]; then
     rm -rf build
 fi
 
-echo -e "${GREEN}Configuring (type=${BUILD_TYPE}, tests=${BUILD_TESTS})...${NC}"
+echo -e "${GREEN}Configuring (type=${BUILD_TYPE}, tests=${BUILD_TESTS}, metrics=${ENABLE_METRICS})...${NC}"
 cmake -S . -B build \
     -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
     -DBUILD_TESTS="${BUILD_TESTS}" \
+    -DENABLE_METRICS="${ENABLE_METRICS}" \
+    -DCMAKE_INSTALL_MESSAGE=NEVER \
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
 echo -e "${GREEN}Building...${NC}"
