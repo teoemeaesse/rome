@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <shared_mutex>
 
 #include "rm/plugin/descriptor.hpp"
@@ -27,6 +28,14 @@ namespace rome::core {
              * @return True if the plugin loaded or was already loaded, false otherwise.
              */
             b8 load(Descriptor&& descriptor, ECS& ecs);
+
+            /**
+             * @brief Loads every plugin in a plugin directory.
+             * @param directory Holds one folder per plugin, each with a plugin.json.
+             * @param ecs The ECS instance to register the plugins.
+             * @return True if every plugin loaded successfully, false otherwise.
+             */
+            b8 loadDirectory(const std::filesystem::path& directory, ECS& ecs);
 
             /**
              * @brief Unloads a plugin dynamic library and runs its unload entry point.

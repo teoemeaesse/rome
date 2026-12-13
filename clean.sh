@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 set -euo pipefail
 
 GREEN='\033[0;32m'
@@ -23,31 +23,23 @@ echo -e "${GREEN}Cleaning generated build artifacts...${NC}"
 
 remove_path "build"
 remove_path "dist"
+remove_path "sdk"
 remove_path ".last_build"
 
 remove_path "core/build"
 remove_path "core/bin"
 remove_path "core/.cache"
 
-remove_path "engine/build"
-remove_path "engine/bin"
-remove_path "engine/.cache"
-
 remove_path "sandbox/build"
 remove_path "sandbox/bin"
 remove_path "sandbox/.cache"
 
-if [ -d "engine/plugins" ]; then
-    while IFS= read -r -d '' plugin_dir; do
-        plugin_clean="${plugin_dir}/clean.sh"
-
-        if [ -f "$plugin_clean" ]; then
-            echo -e "${GREEN}Cleaning ${plugin_dir}...${NC}"
-            (cd "$plugin_dir" && bash ./clean.sh)
-        fi
-    done < <(find engine/plugins -mindepth 1 -maxdepth 1 -type d -print0)
-else
-    echo -e "${YELLOW}engine/plugins does not exist. Skipping plugin artifacts...${NC}"
-fi
+shopt -s nullglob
+for plugin_dir in engine/plugins/*/; do
+    remove_path "${plugin_dir}build"
+    remove_path "${plugin_dir}bin"
+    remove_path "${plugin_dir}.cache"
+done
+shopt -u nullglob
 
 echo -e "${GREEN}Clean script completed.${NC}"

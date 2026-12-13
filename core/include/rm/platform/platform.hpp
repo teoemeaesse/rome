@@ -4,6 +4,7 @@
 
 #include <bit>
 #include <concepts>
+#include <filesystem>
 
 #include "rm/prelude.hpp"
 
@@ -125,6 +126,11 @@ namespace rome::core {
          * @return The page size in bytes.
          */
         static u64 getPageSize();
+
+        /**
+         * @brief Gets the absolute path of the running executable.
+         */
+        static std::filesystem::path getExecutablePath();
 
         /**
          * @brief Checks if the platform is little-endian.

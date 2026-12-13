@@ -4,6 +4,7 @@
 #include "rm/chrono/timer.hpp"
 #include "rm/debug/exception.hpp"
 #include "rm/debug/log.hpp"
+#include "rm/debug/metrics.hpp"
 
 namespace rome::core {
     TwinStrategy::TwinStrategy(Application& app, b8 memoryMetrics)

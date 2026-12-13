@@ -72,6 +72,10 @@ namespace rome::core {
         return plugins.load(std::move(descriptor), *this);
     }
 
+    b8 ECS::loadPlugins(const std::filesystem::path& directory) {
+        return plugins.loadDirectory(directory, *this);
+    }
+
     Plugin::Builder ECS::createPlugin(const std::string_view path) {
         return Plugin::Builder(path);
     }

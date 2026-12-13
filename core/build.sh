@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 set -euo pipefail
 
 GREEN='\033[0;32m'
@@ -64,6 +64,7 @@ cmake -S . -B build \
     -DBUILD_TESTS="${BUILD_TESTS}" \
     -DENABLE_METRICS="${ENABLE_METRICS}" \
     -DCMAKE_INSTALL_MESSAGE=NEVER \
+    -DCMAKE_INSTALL_LIBDIR=lib \
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
 echo -e "${GREEN}Building...${NC}"

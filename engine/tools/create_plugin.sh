@@ -1,48 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 
-GREEN='\033[0;32m'
-RED='\033[0;31m'
-YELLOW='\033[0;33m'
-NC='\033[0m'
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 usage() {
-    echo "Usage: $0 <PluginName> [output-dir]"
+    echo "Usage: $0 <PluginName> [output-dir] [--sdk <path>]"
     echo
-    echo "If output-dir is omitted, the plugin is created under engine/plugins."
-}
-
-fail() {
-    echo -e "${RED}$1${NC}" >&2
-    exit 1
-}
-
-require_command() {
-    local command_name="$1"
-
-    if ! command -v "$command_name" >/dev/null 2>&1; then
-        fail "Required command not found: ${command_name}"
-    fi
-}
-
-resolve_output_parent() {
-    local repo_root="$1"
-    local output_dir="$2"
-
-    python3 - "$repo_root" "$output_dir" <<'PY'
-import os
-import sys
-
-repo_root = os.path.realpath(sys.argv[1])
-output_dir = sys.argv[2]
-
-if os.path.isabs(output_dir):
-    resolved = os.path.normpath(output_dir)
-else:
-    resolved = os.path.normpath(os.path.join(repo_root, output_dir))
-
-print(resolved)
-PY
+    echo "Creates <output-dir>/<PluginName> (default output-dir: current directory)."
+    echo "  --sdk <path>    SDK or core package providing the helpers (default: this SDK)"
 }
 
 confirm_create() {
@@ -58,180 +23,60 @@ confirm_create() {
     read -r -p "Proceed? y/n " answer || fail "Aborted."
 
     case "$answer" in
-        y|Y|yes|Yes|YES)
-            ;;
-        *)
-            fail "Aborted."
-            ;;
+        y|Y|yes|Yes|YES) ;;
+        *) fail "Aborted." ;;
     esac
 }
 
-generate_uuid() {
-    local core_dir="$1"
-    local core_prefix
-    local core_config
-    local build_dir
+PLUGIN_NAME=""
+OUTPUT_DIR="."
+OUTPUT_SET=0
+SDK=""
 
-    if [ ! -f "${core_dir}/CMakeLists.txt" ] || [ ! -d "${core_dir}/include/rm" ]; then
-        fail "Expected core source directory at ${core_dir}."
-    fi
-
-    core_prefix="$(cd "${core_dir}/.." && pwd)/build/core-package"
-    core_config="${core_prefix}/lib/cmake/core/coreConfig.cmake"
-
-    if [ ! -f "$core_config" ]; then
-        fail "Core package not found at ${core_config}. Run ./build.sh from the repository root first."
-    fi
-
-    build_dir="$(mktemp -d "${TMPDIR:-/tmp}/plugin_uuid.XXXXXX")"
-
-    (
-        trap 'rm -rf "$build_dir"' EXIT
-
-        cat > "${build_dir}/generate_uuid.cpp" <<'UUID_CPP'
-#include <iostream>
-
-#include "rm/reflection/uuid.hpp"
-
-int main() {
-    std::cout << rome::core::UUID().toString();
-    return 0;
-}
-UUID_CPP
-
-        cat > "${build_dir}/CMakeLists.txt" <<UUID_CMAKE
-cmake_minimum_required(VERSION 3.14)
-project(generate_uuid LANGUAGES CXX)
-
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-find_package(core CONFIG REQUIRED PATHS "${core_prefix}" NO_DEFAULT_PATH)
-
-add_executable(generate_uuid "${build_dir}/generate_uuid.cpp")
-target_link_libraries(generate_uuid PRIVATE core::core)
-set_target_properties(
-  generate_uuid
-  PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${build_dir}/bin"
-             BUILD_RPATH "${core_prefix}/lib")
-UUID_CMAKE
-
-        cmake -S "$build_dir" -B "${build_dir}/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
-        cmake --build "${build_dir}/build" >/dev/null
-
-        "${build_dir}/bin/generate_uuid"
-    )
-}
-
-generate_digest() {
-    local core_dir="$1"
-    local plugin_root="$2"
-    local core_prefix
-    local core_config
-    local build_dir
-
-    if [ ! -f "${core_dir}/CMakeLists.txt" ] || [ ! -d "${core_dir}/include/rm" ]; then
-        fail "Expected core source directory at ${core_dir}."
-    fi
-
-    core_prefix="$(cd "${core_dir}/.." && pwd)/build/core-package"
-    core_config="${core_prefix}/lib/cmake/core/coreConfig.cmake"
-
-    if [ ! -f "$core_config" ]; then
-        fail "Core package not found at ${core_config}. Run ./build.sh from the repository root first."
-    fi
-
-    build_dir="$(mktemp -d "${TMPDIR:-/tmp}/plugin_digest.XXXXXX")"
-
-    (
-        trap 'rm -rf "$build_dir"' EXIT
-
-        cat > "${build_dir}/CMakeLists.txt" <<DIGEST_CMAKE
-cmake_minimum_required(VERSION 3.14)
-project(generate_digest LANGUAGES CXX)
-
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-find_package(core CONFIG REQUIRED PATHS "${core_prefix}" NO_DEFAULT_PATH)
-
-add_executable(generate_digest "${SCRIPT_DIR}/generate_digest.cpp")
-target_link_libraries(generate_digest PRIVATE core::core)
-set_target_properties(
-  generate_digest
-  PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${build_dir}/bin"
-             BUILD_RPATH "${core_prefix}/lib")
-DIGEST_CMAKE
-
-        cmake -S "$build_dir" -B "${build_dir}/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
-        cmake --build "${build_dir}/build" >/dev/null
-
-        "${build_dir}/bin/generate_digest" "$plugin_root"
-    )
-}
-
-if [ "$#" -eq 1 ]; then
+while [ $# -gt 0 ]; do
     case "$1" in
-        -h|--help)
-            usage
-            exit 0
+        --sdk)
+            [ $# -ge 2 ] || fail "--sdk requires a path."
+            SDK="$2"
+            shift 2
+            ;;
+        -h|--help) usage; exit 0 ;;
+        -*) usage; fail "Unknown option: $1" ;;
+        *)
+            if [ -z "$PLUGIN_NAME" ]; then
+                PLUGIN_NAME="$1"
+            elif [ "$OUTPUT_SET" -eq 0 ]; then
+                OUTPUT_DIR="$1"
+                OUTPUT_SET=1
+            else
+                usage
+                exit 1
+            fi
+            shift
             ;;
     esac
-fi
+done
 
-if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-    usage
-    exit 1
+[ -n "$PLUGIN_NAME" ] || { usage; exit 1; }
+
+if ! [[ "$PLUGIN_NAME" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+    fail "Plugin name must match ^[A-Za-z_][A-Za-z0-9_]*$."
 fi
 
 require_command python3
 require_command date
 require_command id
 
-PLUGIN_NAME="$1"
-OUTPUT_DIR="${2:-engine/plugins}"
-AUTHOR="$(id -un 2>/dev/null || printf 'unknown')"
-DATE="$(date +%F)"
-
-case "$PLUGIN_NAME" in
-    ""|*/*|*\\*|*.*)
-        fail "Plugin name must be a directory name without slashes or dots."
-        ;;
-esac
-
-if ! [[ "$PLUGIN_NAME" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-    fail "Plugin name must match ^[A-Za-z_][A-Za-z0-9_]*$."
-fi
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-
-case "$OUTPUT_DIR" in
-    ""|.|..|../*|*/..|*/../*)
-        fail "Output directory must be a non-empty path under the repository."
-        ;;
-    /*)
-        case "$OUTPUT_DIR" in
-            "$REPO_ROOT"|"$REPO_ROOT"/*) ;;
-            *) fail "Output directory must be under the repository: ${REPO_ROOT}" ;;
-        esac
-        ;;
-esac
-
-PLUGIN_PARENT="$(resolve_output_parent "$REPO_ROOT" "$OUTPUT_DIR")"
-PLUGIN_ROOT="${PLUGIN_PARENT}/${PLUGIN_NAME}"
-PLUGIN_SRC="${PLUGIN_ROOT}/src"
-PLUGIN_INCLUDE="${PLUGIN_ROOT}/include"
-
-case "$PLUGIN_ROOT" in
-    "$REPO_ROOT"/*) ;;
-    *) fail "Resolved plugin path escapes repository root: ${PLUGIN_ROOT}" ;;
-esac
+SDK="$(resolve_sdk "$SDK")"
+mkdir -p "$OUTPUT_DIR"
+PLUGIN_ROOT="$(resolve_dir "$OUTPUT_DIR")/${PLUGIN_NAME}"
 
 if [ -e "$PLUGIN_ROOT" ]; then
     fail "Plugin root already exists: ${PLUGIN_ROOT}"
 fi
 
+AUTHOR="$(id -un 2>/dev/null || printf 'unknown')"
+DATE="$(date +%F)"
 VERSION_MAJOR=0
 VERSION_MINOR=1
 VERSION_PATCH=0
@@ -239,12 +84,9 @@ DESCRIPTION="${PLUGIN_NAME} plugin"
 
 confirm_create
 
-require_command cmake
-require_command mktemp
+UUID="$("${SDK}/bin/generate_uuid")"
 
-UUID="$(generate_uuid "${REPO_ROOT}/core")"
-
-mkdir -p "$PLUGIN_SRC" "$PLUGIN_INCLUDE"
+mkdir -p "${PLUGIN_ROOT}/src" "${PLUGIN_ROOT}/include"
 
 cat > "${PLUGIN_ROOT}/CMakeLists.txt" <<'EOF'
 cmake_minimum_required(VERSION 3.14)
@@ -258,9 +100,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(CORE_PREFIX
     ""
-    CACHE PATH "Path to core install prefix (dist folder)")
+    CACHE PATH "Path to the SDK or core package")
 if(NOT CORE_PREFIX)
-  message(FATAL_ERROR "CORE_PREFIX is not set. Configure with -DCORE_PREFIX=/path/to/dist")
+  message(FATAL_ERROR "CORE_PREFIX is not set. Configure with -DCORE_PREFIX=/path/to/sdk")
 endif()
 
 find_package(core CONFIG REQUIRED PATHS "${CORE_PREFIX}" NO_DEFAULT_PATH)
@@ -286,25 +128,16 @@ target_link_libraries(${PROJECT_NAME} PUBLIC core::core)
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   target_compile_definitions(${PROJECT_NAME} PRIVATE NDEBUG)
-  if(MSVC)
-    target_compile_options(${PROJECT_NAME} PRIVATE /O2)
-  else()
-    target_compile_options(${PROJECT_NAME} PRIVATE -O3)
-  endif()
-else()
+  target_compile_options(${PROJECT_NAME} PRIVATE -O3)
+elseif(CMAKE_BUILD_TYPE STREQUAL "Debug")
   target_compile_definitions(${PROJECT_NAME} PRIVATE RM_DEBUG_ON)
-  if(NOT MSVC)
-    target_compile_options(${PROJECT_NAME} PRIVATE -g)
-  endif()
+  target_compile_options(${PROJECT_NAME} PRIVATE -g)
 endif()
 
 set_target_properties(
   ${PROJECT_NAME}
-  PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
-             LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
-             ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
-             BUILD_RPATH "${CORE_PREFIX}/lib"
-             INSTALL_RPATH "${CORE_PREFIX}/lib")
+  PROPERTIES PREFIX ""
+             LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin")
 EOF
 
 cat > "${PLUGIN_ROOT}/README.md" <<EOF
@@ -316,219 +149,23 @@ Engine plugin.
 
 - \`plugin.json\` - plugin metadata
 - \`CMakeLists.txt\` - standardized plugin build file
-- \`build.sh\` - standalone plugin build helper
-- \`clean.sh\` - standalone plugin clean helper
 - \`src/plugin.cpp\` - required plugin entrypoints
 - \`src/\` - plugin source files
 - \`include/\` - plugin header files
 
 ## Build
 
-\`\`\`sh
-./build.sh --core /path/to/core
-\`\`\`
-
-The build script writes the plugin binary to \`bin/\`.
-
-## Clean
+With the SDK's tools:
 
 \`\`\`sh
-./clean.sh
+tools/build_plugin.sh path/to/${PLUGIN_NAME}              # Debug
+tools/build_plugin.sh path/to/${PLUGIN_NAME} --release    # Release
 \`\`\`
+
+The plugin binary is written to \`bin/\`. Delete \`build/\` and \`bin/\` to clean.
 EOF
 
-cat > "${PLUGIN_ROOT}/build.sh" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-
-GREEN='\033[0;32m'
-RED='\033[0;31m'
-YELLOW='\033[0;33m'
-NC='\033[0m'
-
-usage() {
-    echo "Usage: $0 --core <path-to-core> [--debug|--release|-f]"
-    echo
-    echo "Examples:"
-    echo "  $0 --core ../../../core"
-    echo "  $0 -c ../../../core --release"
-}
-
-fail() {
-    echo -e "${RED}$1${NC}" >&2
-    exit 1
-}
-
-require_command() {
-    local command_name="$1"
-
-    if ! command -v "$command_name" >/dev/null 2>&1; then
-        fail "Required command not found: ${command_name}"
-    fi
-}
-
-resolve_dir() {
-    local path="$1"
-
-    if [ ! -d "$path" ]; then
-        return 1
-    fi
-
-    cd "$path" && pwd
-}
-
-generate_digest() {
-    local digest_build_dir
-
-    mkdir -p "$BUILD_DIR"
-    digest_build_dir="$(mktemp -d "${BUILD_DIR}/plugin_digest.XXXXXX")"
-
-    (
-        trap 'rm -rf "$digest_build_dir"' EXIT
-
-        cat > "${digest_build_dir}/CMakeLists.txt" <<DIGEST_CMAKE
-cmake_minimum_required(VERSION 3.14)
-project(generate_digest LANGUAGES CXX)
-
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-find_package(core CONFIG REQUIRED PATHS "${CORE_PREFIX}" NO_DEFAULT_PATH)
-
-add_executable(generate_digest "${TOOLS_DIR}/generate_digest.cpp")
-target_link_libraries(generate_digest PRIVATE core::core)
-set_target_properties(
-  generate_digest
-  PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${digest_build_dir}/bin"
-             BUILD_RPATH "${CORE_PREFIX}/lib")
-DIGEST_CMAKE
-
-        cmake -S "$digest_build_dir" -B "${digest_build_dir}/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
-        cmake --build "${digest_build_dir}/build" >/dev/null
-
-        "${digest_build_dir}/bin/generate_digest" "$SCRIPT_DIR"
-    )
-}
-
-update_digest() {
-    local digest
-
-    digest="$(generate_digest)"
-    python3 "${TOOLS_DIR}/write_digest.py" "${SCRIPT_DIR}/plugin.json" "$digest"
-    echo -e "${YELLOW}Updated digest:${NC} ${digest}"
-}
-
-require_command python3
-require_command cmake
-require_command mktemp
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BUILD_TYPE="Debug"
-CORE_DIR=""
-
-while [ "$#" -gt 0 ]; do
-    case "$1" in
-        -c|--core)
-            option="$1"
-            shift
-            [ "$#" -gt 0 ] || fail "${option} requires a path."
-            CORE_DIR="$1"
-            ;;
-        --debug)
-            BUILD_TYPE="Debug"
-            ;;
-        --release|-f)
-            BUILD_TYPE="Release"
-            ;;
-        -h|--help)
-            usage
-            exit 0
-            ;;
-        *)
-            fail "Unknown option: $1"
-            ;;
-    esac
-    shift
-done
-
-[ -n "$CORE_DIR" ] || {
-    usage
-    exit 1
-}
-
-CORE_DIR="$(resolve_dir "$CORE_DIR")" || fail "Core directory does not exist: ${CORE_DIR}"
-
-if [ ! -f "${CORE_DIR}/CMakeLists.txt" ] || [ ! -d "${CORE_DIR}/include/rm" ]; then
-    fail "Expected --core/-c to point at the core source directory."
-fi
-
-REPO_ROOT="$(cd "${CORE_DIR}/.." && pwd)"
-CORE_PREFIX="${REPO_ROOT}/build/core-package"
-CORE_CONFIG="${CORE_PREFIX}/lib/cmake/core/coreConfig.cmake"
-TOOLS_DIR="${REPO_ROOT}/engine/tools"
-
-if [ ! -f "$CORE_CONFIG" ]; then
-    fail "Core package not found at ${CORE_CONFIG}. Run ./build.sh from the repository root first."
-fi
-
-if [ ! -f "${TOOLS_DIR}/generate_digest.cpp" ] || [ ! -f "${TOOLS_DIR}/write_digest.py" ]; then
-    fail "Digest tools not found in ${TOOLS_DIR}."
-fi
-
-BUILD_DIR="${SCRIPT_DIR}/build"
-OUTPUT_DIR="${SCRIPT_DIR}/bin"
-
-rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR" "$OUTPUT_DIR"
-
-update_digest
-
-if command -v ninja >/dev/null 2>&1; then
-    export CMAKE_GENERATOR=Ninja
-fi
-
-cmake -S "$SCRIPT_DIR" -B "$BUILD_DIR" \
-    -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-    -DCORE_PREFIX="$CORE_PREFIX"
-cmake --build "$BUILD_DIR" --parallel "$(getconf _NPROCESSORS_ONLN)"
-
-echo -e "${GREEN}Built plugin:${NC} ${OUTPUT_DIR}"
-EOF
-chmod +x "${PLUGIN_ROOT}/build.sh"
-
-cat > "${PLUGIN_ROOT}/clean.sh" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
-
-remove_path() {
-    local path="$1"
-
-    if [ -e "$path" ] || [ -L "$path" ]; then
-        echo -e "${GREEN}Removing ${path}...${NC}"
-        rm -rf "$path"
-    else
-        echo -e "${YELLOW}${path} does not exist. Skipping...${NC}"
-    fi
-}
-
-echo -e "${GREEN}Cleaning plugin build artifacts...${NC}"
-
-remove_path "build"
-remove_path "bin"
-remove_path ".cache"
-
-echo -e "${GREEN}Plugin clean completed.${NC}"
-EOF
-chmod +x "${PLUGIN_ROOT}/clean.sh"
-
-cat > "${PLUGIN_SRC}/plugin.cpp" <<'EOF'
+cat > "${PLUGIN_ROOT}/src/plugin.cpp" <<'EOF'
 #include "rm/ecs/ecs.hpp"
 #include "rm/plugin/plugin.hpp"
 
@@ -544,7 +181,7 @@ extern "C" RM_PLUGIN_API void rome_unload_plugin(ECS& ecs) {
 }
 EOF
 
-DIGEST="$(generate_digest "${REPO_ROOT}/core" "$PLUGIN_ROOT")"
+DIGEST="$("${SDK}/bin/generate_digest" "$PLUGIN_ROOT")"
 
 PLUGIN_NAME="$PLUGIN_NAME" \
 UUID="$UUID" \
@@ -559,10 +196,8 @@ python3 - <<'PY' > "${PLUGIN_ROOT}/plugin.json"
 import json
 import os
 
-plugin_name = os.environ["PLUGIN_NAME"]
-
 data = {
-    "name": plugin_name,
+    "name": os.environ["PLUGIN_NAME"],
     "uuid": os.environ["UUID"],
     "version": {
         "major": int(os.environ["VERSION_MAJOR"]),
@@ -579,4 +214,4 @@ print(json.dumps(data, indent=2))
 PY
 
 echo -e "${GREEN}Created plugin template:${NC} ${PLUGIN_ROOT}"
-echo -e "${YELLOW}Next:${NC} build it with ${PLUGIN_ROOT}/build.sh --core ${REPO_ROOT}/core"
+echo -e "${YELLOW}Next:${NC} ${TOOLS_DIR}/build_plugin.sh ${PLUGIN_ROOT} --sdk ${SDK}"

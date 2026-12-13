@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 set -euo pipefail
 
 GREEN='\033[0;32m'
@@ -11,7 +11,9 @@ BUILD_STAMP_FILE=".last_build"
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CORE_PREFIX="${PROJECT_ROOT}/build/core-package"
+TOOLS_DIR="${PROJECT_ROOT}/engine/tools"
 DIST_DIR="${PROJECT_ROOT}/dist"
+SDK_DIR="${PROJECT_ROOT}/sdk"
 
 usage() {
     echo -e "Usage: $0 [options]"
@@ -19,14 +21,14 @@ usage() {
     echo "  --release, -f    Build in release mode with optimizations."
     echo "  --tests, -t      Build core tests."
     echo "  --no-metrics     Build without RM_METRICS."
-    echo "  --dist, -d       Create a distributable package in ./dist."
+    echo "  --sdk, -s        Create an SDK in ./sdk instead of a distribution in ./dist."
     echo "  --help, -h       Display this help message."
 }
 
 RELEASE_FLAG=""
 METRICS_FLAG=""
 TESTS=0
-DIST=0
+SDK=0
 
 cd "$PROJECT_ROOT"
 
@@ -37,13 +39,12 @@ for arg in "$@"; do
             ;;
         --tests|-t)
             TESTS=1
-            BUILD_STAMP="tests"
             ;;
         --no-metrics)
             METRICS_FLAG="--no-metrics"
             ;;
-        --dist|-d)
-            DIST=1
+        --sdk|-s)
+            SDK=1
             ;;
         --help|-h)
             usage
@@ -56,6 +57,10 @@ for arg in "$@"; do
             ;;
     esac
 done
+
+if [ "$TESTS" -eq 1 ]; then
+    BUILD_STAMP="tests"
+fi
 
 if [ -n "$RELEASE_FLAG" ]; then
     BUILD_STAMP="${BUILD_STAMP}-Release"
@@ -73,79 +78,63 @@ fi
 
 echo "$BUILD_STAMP" > "$BUILD_STAMP_FILE"
 
-package_dist() {
-    echo -e "${GREEN}Creating distribution package at ${DIST_DIR}...${NC}"
-    rm -rf "$DIST_DIR"
-    mkdir -p "$DIST_DIR"
+package_sdk() {
+    echo -e "${GREEN}Creating SDK at ${SDK_DIR}...${NC}"
+    rm -rf "$SDK_DIR"
+    mkdir -p "$SDK_DIR"
 
-    cp -R "${CORE_PREFIX}/." "$DIST_DIR/"
-
-    mkdir -p "${DIST_DIR}/bin" "${DIST_DIR}/lib/plugins" "${DIST_DIR}/plugins"
-
-    if [ -f "${PROJECT_ROOT}/sandbox/bin/sandbox" ]; then
-        cp "${PROJECT_ROOT}/sandbox/bin/sandbox" "${DIST_DIR}/bin/"
-        if command -v install_name_tool >/dev/null 2>&1; then
-            install_name_tool -delete_rpath "${CORE_PREFIX}/lib" "${DIST_DIR}/bin/sandbox" 2>/dev/null || true
-            install_name_tool -add_rpath "@loader_path/../lib" "${DIST_DIR}/bin/sandbox" 2>/dev/null || true
-            codesign --force --sign - --preserve-metadata=entitlements "${DIST_DIR}/bin/sandbox" 2>/dev/null
-            codesign --verify "${DIST_DIR}/bin/sandbox"
-        fi
-    fi
+    cp -R "${CORE_PREFIX}/." "$SDK_DIR/"
 
     shopt -s nullglob
-    for plugin_dir in "${PROJECT_ROOT}"/engine/plugins/*; do
-        if [ ! -d "$plugin_dir" ]; then
-            continue
-        fi
-
+    for plugin_dir in "${PROJECT_ROOT}"/engine/plugins/*/; do
         plugin_name="$(basename "$plugin_dir")"
-        plugin_package_dir="${DIST_DIR}/plugins/${plugin_name}"
 
         if [ -d "${plugin_dir}/include" ]; then
-            cp -R "${plugin_dir}/include/." "${DIST_DIR}/include/"
-            mkdir -p "${plugin_package_dir}"
-            cp -R "${plugin_dir}/include" "${plugin_package_dir}/"
+            cp -R "${plugin_dir}/include/." "${SDK_DIR}/include/"
+            mkdir -p "${SDK_DIR}/plugins/${plugin_name}"
+            cp -R "${plugin_dir}/include" "${SDK_DIR}/plugins/${plugin_name}/"
         fi
 
-        if [ -f "${plugin_dir}/plugin.json" ]; then
-            mkdir -p "${plugin_package_dir}"
-            cp "${plugin_dir}/plugin.json" "${plugin_package_dir}/"
-        fi
-
-        for plugin_lib in "${plugin_dir}"/bin/*.dylib "${plugin_dir}"/bin/*.so; do
-            packaged_plugin_lib="${DIST_DIR}/lib/plugins/$(basename "$plugin_lib")"
-            cp "$plugin_lib" "$packaged_plugin_lib"
-
-            if command -v install_name_tool >/dev/null 2>&1; then
-                install_name_tool -delete_rpath "${CORE_PREFIX}/lib" "$packaged_plugin_lib" 2>/dev/null || true
-                install_name_tool -add_rpath "@loader_path/.." "$packaged_plugin_lib" 2>/dev/null || true
-                codesign --force --sign - --preserve-metadata=entitlements "$packaged_plugin_lib" 2>/dev/null
-                codesign --verify "$packaged_plugin_lib"
-            fi
+        for extension in dylib so; do
+            plugin_lib="${plugin_dir}/bin/${plugin_name}.${extension}"
+            [ -f "$plugin_lib" ] || continue
+            mkdir -p "${SDK_DIR}/lib/plugins/${plugin_name}"
+            cp "$plugin_lib" "${plugin_dir}/plugin.json" "${SDK_DIR}/lib/plugins/${plugin_name}/"
         done
     done
     shopt -u nullglob
 
-    find "$DIST_DIR" -name ".DS_Store" -delete
+    mkdir -p "${SDK_DIR}/tools"
+    cp "${TOOLS_DIR}"/*.sh "${TOOLS_DIR}"/*.py "${SDK_DIR}/tools/"
+
+    find "$SDK_DIR" -name ".DS_Store" -delete
+}
+
+build_plugins() {
+    shopt -s nullglob
+    for plugin_dir in "${PROJECT_ROOT}"/engine/plugins/*/; do
+        "${TOOLS_DIR}/build_plugin.sh" "$plugin_dir" --sdk "$CORE_PREFIX" $RELEASE_FLAG
+    done
+    shopt -u nullglob
 }
 
 echo -e "${GREEN}Building core module...${NC}"
 if [ "$TESTS" -eq 1 ]; then
     (cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG --tests)
-    echo -e "${YELLOW}Skipping sandbox because tests are enabled.${NC}"
-    if [ "$DIST" -eq 1 ]; then
-        echo -e "${YELLOW}Skipping dist package because tests are enabled.${NC}"
-    fi
+    echo -e "${YELLOW}Skipping sandbox and packaging because tests are enabled.${NC}"
 else
     rm -rf "$CORE_PREFIX"
     mkdir -p "$CORE_PREFIX"
     (cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG --install --prefix "$CORE_PREFIX")
 
-    echo -e "${GREEN}Building sandbox and engine plugins...${NC}"
-    (cd sandbox && ./build.sh $RELEASE_FLAG --core-prefix "$CORE_PREFIX")
+    build_plugins
 
-    if [ "$DIST" -eq 1 ]; then
-        package_dist
+    if [ "$SDK" -eq 1 ]; then
+        package_sdk
+    else
+        "${TOOLS_DIR}/build_app.sh" sandbox --sdk "$CORE_PREFIX" $RELEASE_FLAG
+        "${TOOLS_DIR}/package_dist.sh" --app sandbox/bin/sandbox --plugins engine/plugins \
+            --output "$DIST_DIR" --sdk "$CORE_PREFIX"
     fi
 fi
 

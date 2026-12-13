@@ -9,11 +9,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(CORE_PREFIX
     ""
-    CACHE PATH "Path to core install prefix (dist folder)")
+    CACHE PATH "Path to the SDK or core package")
 if(NOT CORE_PREFIX)
   message(
     FATAL_ERROR
-      "CORE_PREFIX is not set. Configure with -DCORE_PREFIX=/path/to/dist")
+      "CORE_PREFIX is not set. Configure with -DCORE_PREFIX=/path/to/sdk")
 endif()
 
 find_package(core CONFIG REQUIRED PATHS "${CORE_PREFIX}" NO_DEFAULT_PATH)
@@ -44,22 +44,13 @@ target_link_libraries(${PROJECT_NAME} PUBLIC core::core)
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   target_compile_definitions(${PROJECT_NAME} PRIVATE NDEBUG)
-  if(MSVC)
-    target_compile_options(${PROJECT_NAME} PRIVATE /O2)
-  else()
-    target_compile_options(${PROJECT_NAME} PRIVATE -O3)
-  endif()
-else()
+  target_compile_options(${PROJECT_NAME} PRIVATE -O3)
+elseif(CMAKE_BUILD_TYPE STREQUAL "Debug")
   target_compile_definitions(${PROJECT_NAME} PRIVATE RM_DEBUG_ON)
-  if(NOT MSVC)
-    target_compile_options(${PROJECT_NAME} PRIVATE -g)
-  endif()
+  target_compile_options(${PROJECT_NAME} PRIVATE -g)
 endif()
 
 set_target_properties(
   ${PROJECT_NAME}
-  PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
-             LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
-             ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
-             BUILD_RPATH "${CORE_PREFIX}/lib"
-             INSTALL_RPATH "${CORE_PREFIX}/lib")
+  PROPERTIES PREFIX ""
+             LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin")

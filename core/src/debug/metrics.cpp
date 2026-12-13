@@ -29,7 +29,7 @@ namespace {
         rome::b8 previous;
     };
 
-    void* allocateMemory(std::size_t size) {
+    void* allocateMemory(rome::u64 size) {
         void* ptr;
         while (!(ptr = std::malloc(size == 0 ? 1 : size))) {
             const auto handler = std::get_new_handler();
@@ -42,7 +42,7 @@ namespace {
             try {
                 auto& metrics = rome::core::Metrics::getInstance();
                 if (metrics.isRegistered() && metrics.isMemoryTracking()) {
-                    metrics.registerAllocation(ptr, static_cast<rome::u64>(size));
+                    metrics.registerAllocation(ptr, size);
                 }
             } catch (...) {
                 free(ptr);
@@ -434,27 +434,27 @@ namespace rome::core {
 
     std::string Metrics::getMemoryMetrics(UUID) const {
         logDisabled(__func__);
-        return {};
+        return "";
     }
 
     std::string Metrics::getMemoryMetrics() const {
         logDisabled(__func__);
-        return {};
+        return "";
     }
 
     std::string Metrics::getGlobalMemoryMetrics() const {
         logDisabled(__func__);
-        return {};
+        return "";
     }
 
     std::string Metrics::getThreadAlias(UUID) const {
         logDisabled(__func__);
-        return {};
+        return "";
     }
 
     std::string_view Metrics::getThreadAlias() const {
         logDisabled(__func__);
-        return {};
+        return "";
     }
 
     u64 Metrics::getCurrentBytes(UUID) const {

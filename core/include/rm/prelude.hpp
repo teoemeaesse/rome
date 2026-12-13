@@ -216,7 +216,7 @@ namespace rome {
     };
 
     /* Specialization for arrays of known bound */
-    template <typename T, std::size_t N>
+    template <typename T, u64 N>
     struct remove_all_qualifiers_impl<T[N]> {
         using type = typename remove_all_qualifiers<T>::type;
     };

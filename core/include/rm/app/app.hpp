@@ -2,7 +2,7 @@
 
 #include "rm/app/strategy.hpp"
 #include "rm/chrono/rate.hpp"
-#include "rm/debug/metrics.hpp"
+#include "rm/ecs/ecs.hpp"
 
 namespace rome::core {
     /**
@@ -25,6 +25,13 @@ namespace rome::core {
          */
         Application(const Config& config, Unique<ApplicationStrategy>&& strategy);
         virtual ~Application() = default;
+
+        /**
+         * @brief Loads the application's plugins.
+         * @param directory Holds one folder per plugin, each with a plugin.json.
+         * @return True if every plugin loaded successfully, false otherwise.
+         */
+        b8 loadPlugins(const std::filesystem::path& directory);
 
         /**
          * @brief Initializes the application.
@@ -129,6 +136,7 @@ namespace rome::core {
         Config config;           ///< The configuration for the application.
         RateTracker tickRate;    ///< The rate tracker for the tick rate.
         RateTracker renderRate;  ///< The rate tracker for the render rate.
+        ECS ecs;                 ///< The ECS instance.
 
         private:
         Unique<ApplicationStrategy> strategy;  ///< The strategy for the application.

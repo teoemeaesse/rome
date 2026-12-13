@@ -176,6 +176,13 @@ namespace rome::core {
         b8 loadPlugin(Plugin::Descriptor&& descriptor);
 
         /**
+         * @brief Loads every plugin in a plugin directory.
+         * @param directory Holds one folder per plugin, each with a plugin.json.
+         * @return True if every plugin loaded successfully, false otherwise.
+         */
+        b8 loadPlugins(const std::filesystem::path& directory);
+
+        /**
          * @brief Creates a plugin builder.
          * @param path The plugin library path.
          * @return A builder to describe the plugin.

@@ -2,11 +2,13 @@
 
 #ifdef RM_MACOS
 
+#include <mach-o/dyld.h>
 #include <stdlib.h>
 #include <unistd.h>
 
 #include <chrono>
 #include <cstdlib>
+#include <string>
 
 #include "rm/debug/log.hpp"
 
@@ -173,6 +175,20 @@ namespace rome::core {
         }();
 
         return pageSize;
+    }
+
+    std::filesystem::path Platform::getExecutablePath() {
+        u32 size = 0;
+        _NSGetExecutablePath(nullptr, &size);
+
+        std::string path(size, '\0');
+        if (_NSGetExecutablePath(path.data(), &size) != 0) {
+            RM_FATAL("Failed to determine executable path");
+            std::exit(EXIT_FAILURE);
+        }
+        path.resize(path.find('\0'));
+
+        return std::filesystem::weakly_canonical(path);
     }
 }  // namespace rome::core
 

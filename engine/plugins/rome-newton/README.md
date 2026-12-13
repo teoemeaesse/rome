@@ -6,22 +6,17 @@ Engine plugin.
 
 - `plugin.json` - plugin metadata
 - `CMakeLists.txt` - standardized plugin build file
-- `build.sh` - standalone plugin build helper
-- `clean.sh` - standalone plugin clean helper
 - `src/plugin.cpp` - required plugin entrypoints
 - `src/` - plugin source files
 - `include/` - plugin header files
 
 ## Build
 
-```sh
-./build.sh --core /path/to/rome/core
-```
-
-The build script writes the plugin binary to `bin/`.
-
-## Clean
+With the SDK's tools:
 
 ```sh
-./clean.sh
+tools/build_plugin.sh path/to/rome-newton              # Debug
+tools/build_plugin.sh path/to/rome-newton --release    # Release
 ```
+
+The plugin binary is written to `bin/`. Delete `build/` and `bin/` to clean.

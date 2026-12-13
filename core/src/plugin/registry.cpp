@@ -1,6 +1,10 @@
 #include "rm/plugin/registry.hpp"
 
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <vector>
 
 #if defined(RM_MACOS) || defined(RM_LINUX) || defined(RM_UNIX)
 #include <dlfcn.h>
@@ -10,6 +14,13 @@
 
 namespace rome::core {
     namespace Plugin {
+#ifdef RM_MACOS
+        static constexpr const char* LIBRARY_SUFFIX = ".dylib";
+#else
+        static constexpr const char* LIBRARY_SUFFIX = ".so";
+#endif
+        static constexpr const char* MANIFEST_FILE = "plugin.json";
+
         struct LoadingContext {
             std::string_view path;
             const LoadingContext* parent = nullptr;
@@ -50,6 +61,38 @@ namespace rome::core {
 #else
             return "dynamic libraries are not implemented on this platform";
 #endif
+        }
+
+        static std::string readPluginName(const std::filesystem::path& manifest) {
+            const std::string path = manifest.string();
+
+            std::ifstream stream(manifest);
+            if (!stream) {
+                RM_ERROR("Could not open plugin manifest '%s'", path.c_str());
+                return "";
+            }
+
+            nlohmann::json json;
+            try {
+                json = nlohmann::json::parse(stream);
+            } catch (const nlohmann::json::exception& e) {
+                RM_ERROR("Invalid plugin manifest '%s': %s", path.c_str(), e.what());
+                return "";
+            }
+
+            const auto name = json.find("name");
+            if (name == json.end() || !name->is_string() || name->get_ref<const std::string&>().empty()) {
+                RM_ERROR("Plugin manifest '%s' has no \"name\" string", path.c_str());
+                return "";
+            }
+
+            const std::string& value = name->get_ref<const std::string&>();
+            if (value.find_first_of("/\\") != std::string::npos || value.find("..") != std::string::npos) {
+                RM_ERROR("Plugin manifest '%s' has an invalid name '%s'", path.c_str(), value.c_str());
+                return "";
+            }
+
+            return value;
         }
 
         std::string Registry::resolvePath(const std::string_view path) const {
@@ -114,6 +157,45 @@ namespace rome::core {
             descriptor.path = resolvedPath;
             libraries.try_emplace(id, id, std::move(descriptor), handle);
             return true;
+        }
+
+        b8 Registry::loadDirectory(const std::filesystem::path& directory, ECS& ecs) {
+            namespace fs = std::filesystem;
+
+            std::error_code error;
+            if (!fs::is_directory(directory, error)) {
+                RM_ERROR("Plugin directory '%s' does not exist", directory.string().c_str());
+                return false;
+            }
+
+            std::vector<fs::path> manifests;
+            for (const fs::directory_entry& entry : fs::directory_iterator(directory, error)) {
+                const fs::path manifest = entry.path() / MANIFEST_FILE;
+                if (entry.is_directory(error) && fs::is_regular_file(manifest, error)) manifests.push_back(manifest);
+            }
+            std::sort(manifests.begin(), manifests.end());
+
+            b8 success = true;
+            for (const fs::path& manifest : manifests) {
+                const std::string name = readPluginName(manifest);
+                if (name.empty()) {
+                    success = false;
+                    continue;
+                }
+
+                const std::string file = name + LIBRARY_SUFFIX;
+                fs::path library = manifest.parent_path() / file;
+                if (!fs::is_regular_file(library, error)) library = manifest.parent_path() / "bin" / file;
+                if (!fs::is_regular_file(library, error)) {
+                    RM_ERROR("Plugin '%s' has no library '%s' next to its manifest or in bin/", name.c_str(), file.c_str());
+                    success = false;
+                    continue;
+                }
+
+                if (!load(Descriptor{library.string()}, ecs)) success = false;
+            }
+
+            return success;
         }
 
         b8 Registry::unload(ID id, ECS& ecs) {

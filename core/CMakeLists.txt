@@ -38,17 +38,22 @@ target_include_directories(
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
             ${CMAKE_CURRENT_SOURCE_DIR}/lib/SDL/include)
 
+if(APPLE)
+    set(RPATH_ORIGIN "@loader_path")
+else()
+    set(RPATH_ORIGIN "$ORIGIN")
+endif()
+
 set_target_properties(
     core
     PROPERTIES POSITION_INDEPENDENT_CODE ON
-               BUILD_RPATH "@loader_path"
-               INSTALL_RPATH "@loader_path")
+               BUILD_RPATH "${RPATH_ORIGIN}"
+               INSTALL_RPATH "${RPATH_ORIGIN}")
 
 if(NOT BUILD_TESTS)
     set_target_properties(
         core
-        PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/bin
-                   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/bin
+        PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/bin
                    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/bin)
 endif()
 
@@ -59,22 +64,41 @@ endif()
 if(APPLE)
     target_link_libraries(
         core
-        PUBLIC "-framework Cocoa" "-framework Foundation"
-               "-framework CoreAudio" "-framework IOKit"
+        PUBLIC "-framework Cocoa" "-framework Foundation" "-framework CoreAudio"
+               "-framework IOKit"
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib/SDL/build/libSDL3.a)
 endif()
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
+foreach(tool generate_uuid generate_digest)
+    add_executable(${tool} ${CMAKE_CURRENT_SOURCE_DIR}/tools/${tool}.cpp)
+    target_link_libraries(${tool} PRIVATE core)
+    set_target_properties(${tool} PROPERTIES INSTALL_RPATH
+                                             "${RPATH_ORIGIN}/../lib")
+    install(TARGETS ${tool} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endforeach()
+
+add_library(core_entry INTERFACE)
+add_library(core::entry ALIAS core_entry)
+set_target_properties(core_entry PROPERTIES EXPORT_NAME entry)
+target_sources(
+    core_entry
+    INTERFACE
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/entry/entry.cpp>
+        $<INSTALL_INTERFACE:$<INSTALL_PREFIX>/${CMAKE_INSTALL_DATADIR}/core/entry.cpp>
+)
+target_link_libraries(core_entry INTERFACE core)
+
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/src/entry/entry.cpp
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/core)
+
 install(
-    TARGETS core
+    TARGETS core core_entry
     EXPORT coreTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-    INCLUDES
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 install(
     DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/ ${JSON_INCLUDE_DIR}/

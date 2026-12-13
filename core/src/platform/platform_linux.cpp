@@ -193,6 +193,17 @@ namespace rome::core {
 
         return pageSize;
     }
+
+    std::filesystem::path Platform::getExecutablePath() {
+        std::error_code error;
+        const std::filesystem::path path = std::filesystem::read_symlink("/proc/self/exe", error);
+        if (error) {
+            RM_FATAL("Failed to determine executable path");
+            std::exit(EXIT_FAILURE);
+        }
+
+        return path;
+    }
 }  // namespace rome::core
 
 #endif

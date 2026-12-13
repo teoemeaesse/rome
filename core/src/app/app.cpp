@@ -1,6 +1,8 @@
 #include "rm/app/app.hpp"
 
 #include "rm/app/twin_threads.hpp"
+#include "rm/debug/log.hpp"
+#include "rm/debug/metrics.hpp"
 
 namespace rome::core {
     Application::Application(const Config& config)
@@ -23,6 +25,13 @@ namespace rome::core {
             rome::core::Metrics::getInstance().registerThread("Main");
             rome::core::Metrics::getInstance().setIsMemoryTracking(true);
         }
+    }
+
+    b8 Application::loadPlugins(const std::filesystem::path& directory) {
+        if (ecs.loadPlugins(directory)) return true;
+
+        RM_ERROR("Failed to load plugins from %s", directory.string().c_str());
+        return false;
     }
 
     void Application::start() { strategy->start(config.tickRate, config.renderRate); }

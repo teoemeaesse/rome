@@ -34,6 +34,7 @@
 build/
 bin/
 dist/
+sdk/
 .vscode/
 .last_build
 .DS_Store
