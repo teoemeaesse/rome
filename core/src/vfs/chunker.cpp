@@ -22,7 +22,7 @@ namespace rome::core {
     Chunker::Sector::~Sector() {
         if (buffer == MAP_FAILED || buffer == nullptr) return;
         if (munmap(buffer, SECTOR_SIZE) == -1) {
-            RM_ERROR(std::format("munmap call failed at sector {}: {} bytes", buffer, SECTOR_SIZE).c_str());
+            RM_ERROR(std::format("munmap call failed at sector {}: {} bytes", static_cast<const void*>(buffer), SECTOR_SIZE).c_str());
         } else {
             buffer = nullptr;
             chunks = 0;

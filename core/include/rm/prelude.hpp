@@ -132,10 +132,10 @@ namespace rome {
     using i64 = signed long long;
     using f32 = float;
     using f64 = double;
-    using b8 = char;
+    using b8 = bool;
     using b16 = short;
     using b32 = int;
-    using byte = char;
+    using byte = u8;
 
     STATIC_ASSERT(sizeof(u8) == 1, "u8 type is not 1 byte");
     STATIC_ASSERT(sizeof(u16) == 2, "u16 type is not 2 bytes");

@@ -83,12 +83,12 @@ namespace rome::core {
         /**
          * @brief Checks if the platform is Unix-like.
          */
-        static constexpr b8 isUnixLike() noexcept { return isMacOS() | isLinux(); }
+        static constexpr b8 isUnixLike() noexcept { return isMacOS() || isLinux(); }
 
         /**
          * @brief Checks if the platform is supported by Rome.
          */
-        static constexpr b8 isCompatible() noexcept { return isLinux() | isMacOS(); }
+        static constexpr b8 isCompatible() noexcept { return isLinux() || isMacOS(); }
 
         /**
          * @brief Clears a signal, marking it as handled.
@@ -186,5 +186,5 @@ namespace rome::core {
 
     STATIC_ASSERT(Platform::isCompatible(), "Unsupported platform");
 
-    STATIC_ASSERT(Platform::isLittleEndian() | Platform::isBigEndian(), "Mixed-endian architectures are not supported");
+    STATIC_ASSERT(Platform::isLittleEndian() || Platform::isBigEndian(), "Mixed-endian architectures are not supported");
 }  // namespace rome::core
