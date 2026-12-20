@@ -18,35 +18,35 @@ struct Position {
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(Position, "Position", Fields().with("x", &Position::x).with("y", &Position::y));
+RM_REFLECT_IMPL(Position, "Position", Fields().with<&Position::x>("x").with<&Position::y>("y"));
 
 struct Velocity {
     f32 dx, dy;
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(Velocity, "Velocity", Fields().with("dx", &Velocity::dx).with("dy", &Velocity::dy));
+RM_REFLECT_IMPL(Velocity, "Velocity", Fields().with<&Velocity::dx>("dx").with<&Velocity::dy>("dy"));
 
 struct GroupA {
     u32 value;
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(GroupA, "GroupA", Fields().with("value", &GroupA::value));
+RM_REFLECT_IMPL(GroupA, "GroupA", Fields().with<&GroupA::value>("value"));
 
 struct GroupB {
     u32 value;
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(GroupB, "GroupB", Fields().with("value", &GroupB::value));
+RM_REFLECT_IMPL(GroupB, "GroupB", Fields().with<&GroupB::value>("value"));
 
 struct GroupC {
     u32 value;
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(GroupC, "GroupC", Fields().with("value", &GroupC::value));
+RM_REFLECT_IMPL(GroupC, "GroupC", Fields().with<&GroupC::value>("value"));
 
 static World makeGroupWorld(System::Registry& systems, Component::Registry& components, Entity::Registry& entities, Event::Registry& events) {
     return World{systems, components, entities, events};

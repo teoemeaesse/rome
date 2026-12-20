@@ -9,6 +9,6 @@ namespace rome::core {
         inline constexpr std::string_view INVALID_NAME = "";
 
         template <typename T>
-        concept Component = std::copy_constructible<T> && requires { Reflect::reflect<T>(); };
+        concept Component = std::copy_constructible<T> && Reflectable<T>;
     }  // namespace Component
 }  // namespace rome::core

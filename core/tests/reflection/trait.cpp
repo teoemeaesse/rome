@@ -15,7 +15,7 @@ struct SimpleStruct {
     RM_REFLECT;
 };
 RM_REFLECT_IMPL(SimpleStruct, "SimpleStruct",
-                Fields().with("integer", &SimpleStruct::integer).with("floating", &SimpleStruct::floating).with("name", &SimpleStruct::name));
+                Fields().with<&SimpleStruct::integer>("integer").with<&SimpleStruct::floating>("floating").with<&SimpleStruct::name>("name"));
 
 class StandardLayoutClass {
     public:
@@ -30,7 +30,7 @@ class StandardLayoutClass {
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(StandardLayoutClass, "StandardLayoutClass", Fields().with("randomByte", &StandardLayoutClass::randomByte));
+RM_REFLECT_IMPL(StandardLayoutClass, "StandardLayoutClass", Fields().with<&StandardLayoutClass::randomByte>("randomByte"));
 
 TEST(TraitReflectionTest, SimpleStructFields) {
     // Obtain reflection info

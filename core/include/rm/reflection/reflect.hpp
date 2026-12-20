@@ -7,7 +7,9 @@
 /**
  * @brief Declares that a type can be reflected. Slap this on a class, struct or enum to enable reflection.
  */
-#define RM_REFLECT friend class rome::core::Reflect;
+#define RM_REFLECT      \
+    template <typename> \
+    friend struct rome::core::Reflection;
 
 /**
  * @brief Implements reflection for the containing type. You list your type's traits here.
@@ -15,18 +17,31 @@
  * @param name The name of the type. This should be unique.
  * @param ... The traits of the type.
  */
-#define RM_REFLECT_IMPL(type, name, ...)                                                                 \
-    template <>                                                                                          \
-    inline rome::core::Type& rome::core::Reflect::_reflect<type>() {                                     \
-        static rome::core::Type instance = rome::core::Type::make<type>(name __VA_OPT__(, __VA_ARGS__)); \
-        return instance;                                                                                 \
-    }                                                                                                    \
-    template <>                                                                                          \
-    consteval std::string_view rome::core::Reflect::_getName<type>() noexcept {                          \
-        return name;                                                                                     \
+#define RM_REFLECT_IMPL(type, name, ...)                                                  \
+    template <>                                                                           \
+    struct rome::core::Reflection<type> {                                                 \
+        static constexpr std::string_view NAME = name;                                    \
+        static constexpr rome::core::UUID ID = rome::core::UUID::V8(name);                \
+        static rome::core::Type& get() {                                                  \
+            static rome::core::Type instance = rome::core::Type::make<type>(__VA_ARGS__); \
+            return instance;                                                              \
+        }                                                                                 \
     }
 
 namespace rome::core {
+    /**
+     * @brief The reflection of a type. Specialized by RM_REFLECT_IMPL.
+     * @tparam T The unqualified type.
+     */
+    template <typename T>
+    struct Reflection;
+
+    /**
+     * @brief Satisfied by types with an RM_REFLECT_IMPL minus qualifiers.
+     */
+    template <typename T>
+    concept Reflectable = requires { Reflection<remove_all_qualifiers_t<T>>::NAME; };
+
     /**
      * @brief A generic type that can be reflected.
      */
@@ -42,14 +57,13 @@ namespace rome::core {
          * @brief Creates a new type with the given traits.
          * @tparam T The underlying type.
          * @tparam ...Traits The trait types.
-         * @param name The name of the type.
          * @param traits The traits for the type.
          * @return The new type.
          */
         template <typename T, typename... Traits>
-        static inline Type make(const std::string_view name, Traits&&... traits) {
+        static inline Type make(Traits&&... traits) {
             STATIC_ASSERT((std::is_base_of_v<Trait, std::remove_reference_t<Traits>> && ...), "Traits must inherit from Trait");
-            return Type(Type::getUUID<T>(), name, std::forward<Traits>(traits)...);
+            return Type(Reflection<T>::ID, Reflection<T>::NAME, std::forward<Traits>(traits)...);
         }
 
         inline std::string_view getName() const noexcept { return name; }
@@ -60,10 +74,9 @@ namespace rome::core {
          * @tparam T The fully qualified type to get the UUID for.
          * @return The UUID for the type.
          */
-        template <typename T>
-        static inline const UUID getUUID() noexcept {
-            // Remove all qualifiers from the type and then get its UUID - UUID's are unique for each *unqualified* type
-            return _getUUID<remove_all_qualifiers_t<T>>();
+        template <Reflectable T>
+        static consteval UUID getUUID() noexcept {
+            return Reflection<remove_all_qualifiers_t<T>>::ID;
         }
 
         /**
@@ -131,18 +144,6 @@ namespace rome::core {
         const UUID uuid;                    ///< The UUID of the type.
         const std::string name;             ///< The name of the type.
         std::vector<Unique<Trait>> traits;  ///< The traits of the type.
-
-        /**
-         * @brief Statically queries the UUID for the given base type.
-         * @tparam T The base type to get the UUID for.
-         * @return The UUID for the type.
-         */
-        template <typename T>
-        static inline const UUID& _getUUID() noexcept {
-            // This is templated to ensure that the UUID is unique for each type
-            static const UUID uuid;  // uuids.generate();
-            return uuid;
-        }
     };
 
     /**
@@ -212,8 +213,7 @@ namespace rome::core {
     };
 
     /**
-     * @brief Declares a generic reflection for a given type.
-     * @note Mostly just here to circumvent private member access.
+     * @brief Reflection queries for any reflected type.
      */
     struct Reflect {
         /**
@@ -221,9 +221,9 @@ namespace rome::core {
          * @tparam T The fully-qualified type to reflect.
          * @return The reflection information and metadata for the type.
          */
-        template <typename T>
+        template <Reflectable T>
         static TypeInfo& reflect() {
-            static TypeInfo info = TypeInfo::make<T>(_reflect<remove_all_qualifiers_t<T>>());
+            static TypeInfo info = TypeInfo::make<T>(Reflection<remove_all_qualifiers_t<T>>::get());
             return info;
         }
 
@@ -232,38 +232,15 @@ namespace rome::core {
          * @tparam T The fully-qualified type to query.
          * @return The reflected name for the unqualified type.
          */
-        template <typename T>
+        template <Reflectable T>
         static consteval std::string_view getName() noexcept {
-            return _getName<remove_all_qualifiers_t<T>>();
+            return Reflection<remove_all_qualifiers_t<T>>::NAME;
         }
-
-        private:
-        /**
-         * @brief Reflect a type. Returns the base type's reflection information.
-         * @tparam T The type to reflect.
-         * @return The reflection information for the type.
-         */
-        template <typename T>
-        static Type& _reflect();
-
-        /**
-         * @brief Gets the reflected name for the given base type at compile time.
-         * @tparam T The type to query.
-         * @return The reflected name for the type.
-         */
-        template <typename T>
-        static consteval std::string_view _getName() noexcept;
     };
 
-    // Primary is_reflectable trait: Defaults to false
-    template <typename T, typename = void>
-    struct is_reflectable : std::false_type {};
-
-    // Specialization: Checks if Reflect::_reflect<remove_all_qualifiers_t<T>>() is valid
     template <typename T>
-    struct is_reflectable<T, std::void_t<decltype(Reflect::_reflect<remove_all_qualifiers_t<T>>())>> : std::true_type {};
+    struct is_reflectable : std::bool_constant<Reflectable<T>> {};
 
-    // Type alias for ease of use
     template <typename T>
     constexpr b8 is_reflectable_v = is_reflectable<T>::value;
 }  // namespace rome::core

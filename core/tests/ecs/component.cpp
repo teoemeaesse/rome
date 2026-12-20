@@ -14,14 +14,14 @@ struct Position {
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(Position, "Position", Fields().with("x", &Position::x).with("y", &Position::y));
+RM_REFLECT_IMPL(Position, "Position", Fields().with<&Position::x>("x").with<&Position::y>("y"));
 
 struct Velocity {
     f32 dx, dy;
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(Velocity, "Velocity", Fields().with("dx", &Velocity::dx).with("dy", &Velocity::dy));
+RM_REFLECT_IMPL(Velocity, "Velocity", Fields().with<&Velocity::dx>("dx").with<&Velocity::dy>("dy"));
 
 Entity::Registry er;
 Entity e1 = er.create(), e2 = er.create();

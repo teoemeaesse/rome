@@ -16,14 +16,14 @@ struct TestEvent {
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(TestEvent, "TestEvent", Fields().with("value", &TestEvent::value));
+RM_REFLECT_IMPL(TestEvent, "TestEvent", Fields().with<&TestEvent::value>("value"));
 
 struct OtherTestEvent {
     i32 value;
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(OtherTestEvent, "OtherTestEvent", Fields().with("value", &OtherTestEvent::value));
+RM_REFLECT_IMPL(OtherTestEvent, "OtherTestEvent", Fields().with<&OtherTestEvent::value>("value"));
 
 TEST(EventRegistry, Submit_DuplicateEvent_OK) {
     Event::Registry registry;

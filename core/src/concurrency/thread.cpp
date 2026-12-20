@@ -1,10 +1,10 @@
 #include "rm/concurrency/thread.hpp"
 
-static thread_local rome::core::UUID localID{};
+static thread_local rome::core::UUID localID = rome::core::UUID::V1();
 static thread_local std::string localAlias = "Main";
 
 namespace rome::core {
-    Thread::Thread(const std::string_view alias) : alias(alias) {}
+    Thread::Thread(const std::string_view alias) : id(UUID::V1()), alias(alias) {}
 
     Thread::~Thread() {
         if (thread.joinable()) {
@@ -12,13 +12,16 @@ namespace rome::core {
         }
     }
 
-    Thread::Thread(Thread&& other) noexcept : thread(std::move(other.thread)) {}
+    Thread::Thread(Thread&& other) noexcept
+        : id(other.id), alias(std::move(other.alias)), thread(std::move(other.thread)) {}
 
     Thread& Thread::operator=(Thread&& other) noexcept {
         if (this != &other) {
             if (thread.joinable()) {
                 thread.join();  // Join current thread before moving
             }
+            id = other.id;
+            alias = std::move(other.alias);
             thread = std::move(other.thread);
         }
         return *this;

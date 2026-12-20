@@ -13,7 +13,7 @@ struct DependentPluginState {
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(DependentPluginState, "DependentPluginState", Fields().with("value", &DependentPluginState::value));
+RM_REFLECT_IMPL(DependentPluginState, "DependentPluginState", Fields().with<&DependentPluginState::value>("value"));
 
 static Plugin::ID dependencyPluginId = Plugin::INVALID_ID;
 static System::ID dependentSystemId = System::INVALID_ID;

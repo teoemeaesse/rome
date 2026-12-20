@@ -15,8 +15,6 @@ namespace rome::core {
         constexpr u16 UUID_VERSION_1 = 0x1000;
         constexpr u16 UUID_VARIANT_RFC = 0x8000;
 
-        using UUIDDuration = std::chrono::duration<i64, std::ratio<1, 10000000> >;
-
         struct GeneratorState final {
             u64 lastTimestamp = 0;
             u64 node;
@@ -28,12 +26,14 @@ namespace rome::core {
         };
 
         u64 getTimestamp() noexcept {
-            return static_cast<u64>(std::chrono::duration_cast<UUIDDuration>(std::chrono::system_clock::now().time_since_epoch()).count()) +
+            return static_cast<u64>(std::chrono::duration_cast<std::chrono::duration<i64, std::ratio<1, 10000000>>>(
+                                        std::chrono::system_clock::now().time_since_epoch())
+                                        .count()) +
                    UUID_EPOCH_OFFSET;
         }
     }  // namespace
 
-    UUID::UUID() {
+    UUID UUID::V1() {
         static thread_local GeneratorState state;
 
         u64 timestamp = getTimestamp();
@@ -48,6 +48,7 @@ namespace rome::core {
         const u16 clockSequence = state.clockSequence | UUID_VARIANT_RFC;
         const u64 node = state.node;
 
+        std::array<u8, 16> bytes;
         bytes[0] = static_cast<u8>(timeLow >> 24);
         bytes[1] = static_cast<u8>(timeLow >> 16);
         bytes[2] = static_cast<u8>(timeLow >> 8);
@@ -68,6 +69,7 @@ namespace rome::core {
         bytes[13] = static_cast<u8>(node >> 16);
         bytes[14] = static_cast<u8>(node >> 8);
         bytes[15] = static_cast<u8>(node);
+        return UUID(bytes);
     }
 
     UUID::operator std::string() const { return toString(); }
@@ -79,7 +81,7 @@ namespace rome::core {
             "{:02x}{:02x}-"
             "{:02x}{:02x}-"
             "{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9], bytes[10], bytes[11], bytes[12],
-            bytes[13], bytes[14], bytes[15]);
+            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9],
+            bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]);
     }
 }  // namespace rome::core

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <concepts>
+
 #include "rm/debug/exception.hpp"
 
 namespace rome::core {
@@ -16,13 +18,12 @@ namespace rome::core {
         /**
          * @brief Gets the UUID for the trait.
          * @tparam T The type of the trait.
-         * @return The UUID for the trait.
+         * @return The UUID for the trait, derived from its NAME.
          */
         template <typename T>
-        static inline UUID getUUID() {
-            RM_ASSERT_MSG((std::is_base_of_v<Trait, T>), "T is not a trait");
-            static const UUID id;
-            return id;
+            requires std::derived_from<T, Trait>
+        static consteval UUID getUUID() noexcept {
+            return UUID::V8(T::NAME);
         }
 
         /**
@@ -32,8 +33,8 @@ namespace rome::core {
          * @return True if the trait is of the given type, false otherwise.
          */
         template <typename T>
-        static inline b8 is(const Trait& trait) {
-            RM_ASSERT_MSG((std::is_base_of_v<Trait, T>), "T is not a trait");
+            requires std::derived_from<T, Trait>
+        static inline b8 is(const Trait& trait) noexcept {
             return trait.getUUID() == getUUID<T>();
         }
 

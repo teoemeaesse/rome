@@ -15,7 +15,7 @@ struct HostPluginState {
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(HostPluginState, "HostPluginState", Fields().with("value", &HostPluginState::value));
+RM_REFLECT_IMPL(HostPluginState, "HostPluginState", Fields().with<&HostPluginState::value>("value"));
 
 TEST(PluginBuilder, Build_WithPath_OK) {
     ECS ecs;

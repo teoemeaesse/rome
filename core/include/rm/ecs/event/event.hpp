@@ -8,6 +8,6 @@ namespace rome::core {
         inline constexpr ID INVALID_ID = 0;
 
         template <typename T>
-        concept Event = std::copy_constructible<T> && requires { Reflect::reflect<T>(); };
+        concept Event = std::copy_constructible<T> && Reflectable<T>;
     }  // namespace Event
 }  // namespace rome::core

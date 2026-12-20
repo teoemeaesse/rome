@@ -1,9 +1,9 @@
 #include "rm/reflection/traits/field.hpp"
 
 namespace rome::core {
-    Field::Field(const Type& type, const char* name, u64 offset) : type(type), name(name), offset(offset) {}
+    Field::Field(const Type& type, const char* name, void* (*access)(void*)) : type(type), name(name), access(access) {}
 
-    Fields::Fields() : Trait("Fields", getUUID<Fields>()) {}
+    Fields::Fields() : Trait(NAME, getUUID<Fields>()) {}
 
     Field* Fields::find(const char* fieldName) {
         auto it = std::find_if(fields.begin(), fields.end(), [fieldName](const Field& f) {

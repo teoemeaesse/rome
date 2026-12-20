@@ -1,9 +1,23 @@
 #pragma once
 
+#include <type_traits>
+
 #include "rm/reflection/reflect.hpp"
 
 namespace rome::core {
     class Fields;
+
+    /**
+     * @brief Splits a pointer to data member into its owner and value types.
+     */
+    template <typename>
+    struct MemberTraits;
+
+    template <typename S, typename M>
+    struct MemberTraits<M S::*> {
+        using Owner = S;
+        using Value = M;
+    };
 
     /**
      * @brief A reflectable struct or class field.
@@ -16,6 +30,20 @@ namespace rome::core {
         inline const char* getName() const { return name; }
 
         /**
+         * @brief Gets the address of the field in the given container.
+         * @param container The container holding the field.
+         * @return The address of the field, or nullptr if the container is null.
+         */
+        inline void* getAddress(void* container) const noexcept { return container ? access(container) : nullptr; }
+
+        /**
+         * @brief Gets the address of the field in the given container.
+         * @param container The container holding the field.
+         * @return The address of the field, or nullptr if the container is null.
+         */
+        inline const void* getAddress(const void* container) const noexcept { return getAddress(const_cast<void*>(container)); }
+
+        /**
          * @brief Gets the value of the field from the given container.
          * @tparam T The contained type of the field.
          * @param container The container to get the value from.
@@ -26,7 +54,7 @@ namespace rome::core {
             if (!container || !isType<T>()) {
                 return nullptr;
             }
-            return reinterpret_cast<T*>(reinterpret_cast<byte*>(container) + offset);
+            return static_cast<T*>(access(container));
         }
 
         /**
@@ -40,17 +68,7 @@ namespace rome::core {
             if (!container || !isType<T>()) {
                 return nullptr;
             }
-            return reinterpret_cast<const T*>(reinterpret_cast<const byte*>(container) + offset);
-        }
-
-        /**
-         * @brief Checks if the field is of the given type.
-         * @tparam T The contained type to check.
-         * @return True if the field is of the given type, false otherwise.
-         */
-        template <typename T>
-        inline b8 isType() noexcept {
-            return type.getUUID() == Type::getUUID<T>();
+            return static_cast<const T*>(getAddress(container));
         }
 
         /**
@@ -64,52 +82,52 @@ namespace rome::core {
         }
 
         private:
-        const Type& type;  ///< The type of the field.
-        const char* name;  ///< The name of the field.
-        const u64 offset;  ///< The offset of the field in its containing struct.
+        const Type& type;        ///< The type of the field.
+        const char* name;        ///< The name of the field.
+        void* (*access)(void*);  ///< Maps the base class container pointer to this field's location.
 
         /**
-         * @brief Creates a new field with the given type, name, and value.
+         * @brief Creates a new field with the given type, name, and accessor.
          * @param type The type of the field.
          * @param name The name of the field.
-         * @param offset The offset of the field in its containing struct.
+         * @param access Resolves the address of the field in its container.
          */
-        Field(const Type& type, const char* name, u64 offset);
+        Field(const Type& type, const char* name, void* (*access)(void*));
 
         /**
-         * @brief Creates a new field given a name and a pointer to member.
-         * @tparam S The struct/class type that owns the member.
-         * @tparam M The type of the member.
+         * @brief Creates a new field from a pointer to member.
+         * @tparam Member A pointer to the member (e.g. &S::myMember).
          * @param name The name of the field.
-         * @param member A pointer to the member (e.g. &S::myMember).
-         * @return A new Field instance with the correct offset already computed.
+         * @return A new Field instance.
          */
-        template <typename S, typename M>
-        static Field make(const char* name, M S::* member) {
-            // Ensure that the struct is standard layout to use the pointer-to-member offset trick.
-            STATIC_ASSERT(std::is_standard_layout_v<S>, "Pointer-to-member offset trick requires standard layout");
-            return Field(Reflect::reflect<M>(), name, reinterpret_cast<u64>(&(reinterpret_cast<S*>(0)->*member)));
+        template <auto Member>
+        static Field make(const char* name) {
+            using S = typename MemberTraits<decltype(Member)>::Owner;
+            using M = typename MemberTraits<decltype(Member)>::Value;
+            return Field(Reflect::reflect<M>(), name,
+                         [](void* container) -> void* { return const_cast<std::remove_cv_t<M>*>(&(static_cast<S*>(container)->*Member)); });
         }
     };
 
     /**
-     * @brief A list of reflectable fields. Stores any number of Field<T> objects in a tuple.
+     * @brief A list of reflectable fields.
      */
     class Fields : public Trait {
         public:
+        static constexpr const char* NAME = "rome::core::Fields";
+
         Fields();
 
         /**
          * @brief Adds a new field to the list.
-         * @tparam S The struct/class type that owns the member.
-         * @tparam M The type of the member.
+         * @tparam Member A pointer to the member (e.g. &S::myMember).
          * @param name The name of the field.
-         * @param member A pointer to the member (e.g. &S::myMember).
          * @return A reference to this Fields instance.
          */
-        template <typename S, typename M>
-        Fields& with(const char* name, M S::* member) {
-            fields.emplace_back(Field::make(name, member));
+        template <auto Member>
+            requires std::is_member_object_pointer_v<decltype(Member)> && Reflectable<typename MemberTraits<decltype(Member)>::Value>
+        Fields& with(const char* name) {
+            fields.emplace_back(Field::make<Member>(name));
             return *this;
         }
 

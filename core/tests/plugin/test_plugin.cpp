@@ -11,7 +11,7 @@ struct PluginState {
 
     RM_REFLECT;
 };
-RM_REFLECT_IMPL(PluginState, "PluginState", Fields().with("value", &PluginState::value));
+RM_REFLECT_IMPL(PluginState, "PluginState", Fields().with<&PluginState::value>("value"));
 
 static System::ID systemId = System::INVALID_ID;
 

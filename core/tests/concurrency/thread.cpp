@@ -18,7 +18,7 @@ TEST(ThreadInfo, SetLocalAlias_Always_UpdatesAlias) {
 TEST(Thread, Run_Always_InjectsAliasAndID) {
     Thread thread("Worker");
     std::string alias;
-    UUID id;
+    UUID id = UUID::V1();
 
     thread.run([&]() {
         alias = ThreadInfo::getLocalAlias();
