@@ -37,7 +37,7 @@ TEST(TraitReflectionTest, SimpleStructFields) {
     const Type& type = Reflect::reflect<SimpleStruct>();
 
     // Check that the name is as declared
-    EXPECT_EQ(type.getName(), "SimpleStruct");
+    EXPECT_STREQ(type.getName(), "SimpleStruct");
 
     // Check that the UUID in the type instance matches its static UUID
     EXPECT_EQ(type.getUUID(), Type::getUUID<SimpleStruct>());
@@ -75,7 +75,7 @@ TEST(TraitReflectionTest, StandardLayoutClassFields) {
     const Type& type = Reflect::reflect<StandardLayoutClass>();
 
     // Check that the name is as declared
-    EXPECT_EQ(type.getName(), "StandardLayoutClass");
+    EXPECT_STREQ(type.getName(), "StandardLayoutClass");
 
     // Check that the UUID in the type instance matches its static UUID
     EXPECT_EQ(type.getUUID(), Type::getUUID<StandardLayoutClass>());

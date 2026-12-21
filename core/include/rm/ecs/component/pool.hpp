@@ -51,7 +51,7 @@ namespace rome::core {
              */
             void insert(Entity entity, const C& component) {
                 if (entities.contains(entity.getID())) {
-                    RM_WARN("Entity already has component of type: %s", std::string(Reflect::getName<C>()).c_str());
+                    RM_WARN("Entity already has component of type: %s", Reflect::getName<C>());
                     return;
                 }
                 entities.insert(entity.getID(), component);
@@ -66,7 +66,7 @@ namespace rome::core {
             template <typename... Args>
             void emplace(Entity entity, Args&&... args) {
                 if (entities.contains(entity.getID())) {
-                    RM_WARN("Entity already has component of type: %s", std::string(Reflect::getName<C>()).c_str());
+                    RM_WARN("Entity already has component of type: %s", Reflect::getName<C>());
                     return;
                 }
                 entities.emplace(entity.getID(), C(std::forward<Args>(args)...));
@@ -78,7 +78,7 @@ namespace rome::core {
              */
             void remove(Entity entity) {
                 if (!entities.contains(entity.getID())) {
-                    RM_WARN("Entity does not have component of type: %s", std::string(Reflect::getName<C>()).c_str());
+                    RM_WARN("Entity does not have component of type: %s", Reflect::getName<C>());
                     return;
                 }
                 entities.erase(entity.getID());

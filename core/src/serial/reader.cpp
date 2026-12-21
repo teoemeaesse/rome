@@ -54,13 +54,13 @@ namespace rome::core {
         b8 read(Reader& reader, const Type& type, void* object) {
             if (const LeafReader leaf = findLeaf(type.getUUID())) return leaf(reader, object);
 
-            const std::string typeName(type.getName());
+            const char* typeName = type.getName();
             if (!type.hasTrait<Fields>()) {
-                RM_ERROR("Type '%s' has no fields to read", typeName.c_str());
+                RM_ERROR("Type '%s' has no fields to read", typeName);
                 return false;
             }
             if (!reader.isBranch()) {
-                RM_ERROR("Expected a branch for '%s'", typeName.c_str());
+                RM_ERROR("Expected a branch for '%s'", typeName);
                 return false;
             }
 
@@ -70,7 +70,7 @@ namespace rome::core {
                 reader.pop();
 
                 if (!success) {
-                    RM_ERROR("Invalid value for field '%s' of '%s'", field.getName(), typeName.c_str());
+                    RM_ERROR("Invalid value for field '%s' of '%s'", field.getName(), typeName);
                     return false;
                 }
             }

@@ -8,7 +8,7 @@
 #define TEST_REFLECTION(type, name)                                     \
     {                                                                   \
         auto typeInfo = Reflect::reflect<type>();                       \
-        EXPECT_EQ(typeInfo.getType().getName(), name);                  \
+        EXPECT_STREQ(typeInfo.getType().getName(), name);               \
         EXPECT_EQ(typeInfo.getType().getUUID(), Type::getUUID<type>()); \
     }
 #define TEST_ALL_REFLECTIONS(type)                  \
@@ -57,7 +57,7 @@ TEST(TypeReflectionTest, StructHasCorrectReflection) {
     const Type& type = Reflect::reflect<SimpleStruct>();
 
     // Check that the name is as declared
-    EXPECT_EQ(type.getName(), "SimpleStruct");
+    EXPECT_STREQ(type.getName(), "SimpleStruct");
 
     // Check that the UUID in the type instance matches its static UUID
     EXPECT_EQ(type.getUUID(), Type::getUUID<SimpleStruct>());
@@ -68,7 +68,7 @@ TEST(TypeReflectionTest, ClassHasCorrectReflection) {
     const Type& type = Reflect::reflect<SimpleClass>();
 
     // Check that the name is as declared
-    EXPECT_EQ(type.getName(), "SimpleClass");
+    EXPECT_STREQ(type.getName(), "SimpleClass");
 
     // Check that the UUID in the type instance matches its static UUID
     EXPECT_EQ(type.getUUID(), Type::getUUID<SimpleClass>());

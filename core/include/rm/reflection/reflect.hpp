@@ -20,7 +20,7 @@
 #define RM_REFLECT_IMPL(type, name, ...)                                                  \
     template <>                                                                           \
     struct rome::core::Reflection<type> {                                                 \
-        static constexpr std::string_view NAME = name;                                    \
+        static constexpr const char* NAME = name;                                         \
         static constexpr rome::core::UUID ID = rome::core::UUID::V8(name);                \
         static rome::core::Type& get() {                                                  \
             static rome::core::Type instance = rome::core::Type::make<type>(__VA_ARGS__); \
@@ -66,7 +66,7 @@ namespace rome::core {
             return Type(Reflection<T>::ID, Reflection<T>::NAME, std::forward<Traits>(traits)...);
         }
 
-        inline std::string_view getName() const noexcept { return name; }
+        inline const char* getName() const noexcept { return name; }
         inline const UUID& getUUID() const noexcept { return uuid; }
 
         /**
@@ -135,14 +135,14 @@ namespace rome::core {
          * @param traits The traits of the type.
          */
         template <typename... Traits>
-        Type(UUID uuid, const std::string_view name, Traits&&... traits) : uuid(uuid), name(std::string(name)) {
+        Type(UUID uuid, const char* name, Traits&&... traits) : uuid(uuid), name(name) {
             STATIC_ASSERT((std::is_base_of_v<Trait, std::remove_reference_t<Traits>> && ...), "Traits must inherit from Trait");
             (this->traits.push_back(MakeUnique<std::remove_reference_t<Traits>>(std::forward<Traits>(traits))), ...);
         }
 
         private:
         const UUID uuid;                    ///< The UUID of the type.
-        const std::string name;             ///< The name of the type.
+        const char* name;                   ///< The name of the type.
         std::vector<Unique<Trait>> traits;  ///< The traits of the type.
     };
 
@@ -233,7 +233,7 @@ namespace rome::core {
          * @return The reflected name for the unqualified type.
          */
         template <Reflectable T>
-        static consteval std::string_view getName() noexcept {
+        static consteval const char* getName() noexcept {
             return Reflection<remove_all_qualifiers_t<T>>::NAME;
         }
     };
