@@ -23,4 +23,4 @@ namespace rome::core {
     }  // namespace Serial
 }  // namespace rome::core
 
-RM_REFLECT_IMPL(rome::core::UUID, "rome::core::UUID", rome::core::Serializable::make<&rome::core::Serial::readUUID>());
+RM_REFLECT_IMPL(rome::core::UUID, "rome::core::UUID", Serializable::make<&Serial::readUUID>());

@@ -35,13 +35,13 @@ namespace rome::engine::physics {
 }  // namespace rome::engine::physics
 
 RM_REFLECT_IMPL(rome::engine::physics::Position, "rome::engine::physics::Position",
-                rome::core::Fields().with<&rome::engine::physics::Position::x>("x").with<&rome::engine::physics::Position::y>("y"));
+                Fields().with<&Self::x>("x").with<&Self::y>("y"));
 
 RM_REFLECT_IMPL(rome::engine::physics::Velocity, "rome::engine::physics::Velocity",
-                rome::core::Fields().with<&rome::engine::physics::Velocity::x>("x").with<&rome::engine::physics::Velocity::y>("y"));
+                Fields().with<&Self::x>("x").with<&Self::y>("y"));
 
 RM_REFLECT_IMPL(rome::engine::physics::Acceleration, "rome::engine::physics::Acceleration",
-                rome::core::Fields().with<&rome::engine::physics::Acceleration::x>("x").with<&rome::engine::physics::Acceleration::y>("y"));
+                Fields().with<&Self::x>("x").with<&Self::y>("y"));
 
 RM_REFLECT_IMPL(rome::engine::physics::NewtonIntegrator, "rome::engine::physics::NewtonIntegrator",
-                rome::core::Fields().with<&rome::engine::physics::NewtonIntegrator::dt>("dt"));
+                Fields().with<&Self::dt>("dt"));

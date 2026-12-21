@@ -15,11 +15,12 @@
  * @brief Implements reflection for the containing type. You list your type's traits here.
  * @param type The name of the type to reflect.
  * @param name The name of the type. This should be unique.
- * @param ... The traits of the type.
+ * @param ... The traits of the type, which can name it as Self.
  */
 #define RM_REFLECT_IMPL(type, name, ...)                                                  \
     template <>                                                                           \
     struct rome::core::Reflection<type> {                                                 \
+        using Self = type;                                                                \
         static constexpr const char* NAME = name;                                         \
         static constexpr rome::core::UUID ID = rome::core::UUID::V8(name);                \
         static rome::core::Type& get() {                                                  \
