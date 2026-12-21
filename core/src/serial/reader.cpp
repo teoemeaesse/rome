@@ -7,6 +7,7 @@
 #include "rm/reflection/external/primitives.hpp"
 #include "rm/reflection/external/string.hpp"
 #include "rm/reflection/traits/field.hpp"
+#include "rm/serial/serializable.hpp"
 
 namespace rome::core {
     namespace Serial {
@@ -53,6 +54,7 @@ namespace rome::core {
 
         b8 read(Reader& reader, const Type& type, void* object) {
             if (const LeafReader leaf = findLeaf(type.getUUID())) return leaf(reader, object);
+            if (type.hasTrait<Serializable>()) return type.getTrait<Serializable>().read(reader, object);
 
             const char* typeName = type.getName();
             if (!type.hasTrait<Fields>()) {
