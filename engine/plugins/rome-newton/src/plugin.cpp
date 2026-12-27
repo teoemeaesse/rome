@@ -8,7 +8,7 @@ using namespace rome;
 using namespace rome::core;
 using namespace rome::engine::physics;
 
-extern "C" RM_PLUGIN_API void rome_load_plugin(ECS& ecs) {
+extern "C" RM_PLUGIN_API b8 rome_load_plugin(ECS& ecs) {
     ecs.submitComponent<Position>();
     ecs.submitComponent<Velocity>();
     ecs.submitComponent<Acceleration>();
@@ -29,6 +29,7 @@ extern "C" RM_PLUGIN_API void rome_load_plugin(ECS& ecs) {
                                  position.y += velocity.y * dt;
                              }
                          }));
+    return true;
 }
 
 extern "C" RM_PLUGIN_API void rome_unload_plugin(ECS& ecs) {

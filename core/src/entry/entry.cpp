@@ -1,7 +1,5 @@
 #include "rm/entry/entry.hpp"
 
-#include <filesystem>
-
 #include "rm/debug/metrics.hpp"
 #include "rm/platform/platform.hpp"
 
@@ -14,11 +12,9 @@ rome::i32 main(rome::i32 argc, char** argv) {
     // Create the application.
     auto app = createApplication();
 
-    const std::filesystem::path pluginsDir = rome::core::Platform::getExecutablePath().parent_path() / "bin";
-
     // Load plugins, then run the application.
     rome::i32 result = EXIT_FAILURE;
-    if (app->loadPlugins(pluginsDir)) {
+    if (app->loadPlugins()) {
         app->setup();
         app->start();
         app->shutdown();

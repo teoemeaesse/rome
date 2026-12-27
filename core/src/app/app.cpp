@@ -9,7 +9,8 @@ namespace rome::core {
         : config(config),
           strategy(std::move(MakeUnique<TwinStrategy>(*this))),
           tickRate(config.tickRate, config.tickRateWindow),
-          renderRate(config.renderRate, config.renderRateWindow) {
+          renderRate(config.renderRate, config.renderRateWindow),
+          ecs(config.pluginDirectory) {
         if (config.isMemoryLogging) {
             rome::core::Metrics::getInstance().registerThread("Main");
             rome::core::Metrics::getInstance().setIsMemoryTracking(true);
@@ -20,17 +21,18 @@ namespace rome::core {
         : config(config),
           strategy(std::move(strategy)),
           tickRate(config.tickRate, config.tickRateWindow),
-          renderRate(config.renderRate, config.renderRateWindow) {
+          renderRate(config.renderRate, config.renderRateWindow),
+          ecs(config.pluginDirectory) {
         if (config.isMemoryLogging) {
             rome::core::Metrics::getInstance().registerThread("Main");
             rome::core::Metrics::getInstance().setIsMemoryTracking(true);
         }
     }
 
-    b8 Application::loadPlugins(const std::filesystem::path& directory) {
-        if (ecs.loadPlugins(directory)) return true;
+    b8 Application::loadPlugins() {
+        if (ecs.loadPlugins()) return true;
 
-        RM_ERROR("Failed to load plugins from %s", directory.string().c_str());
+        RM_ERROR("Failed to load plugins from %s", config.pluginDirectory.string().c_str());
         return false;
     }
 

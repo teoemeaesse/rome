@@ -172,8 +172,9 @@ cat > "${PLUGIN_ROOT}/src/plugin.cpp" <<'EOF'
 using namespace rome;
 using namespace rome::core;
 
-extern "C" RM_PLUGIN_API void rome_load_plugin(ECS& ecs) {
+extern "C" RM_PLUGIN_API b8 rome_load_plugin(ECS& ecs) {
     (void)ecs;
+    return true;
 }
 
 extern "C" RM_PLUGIN_API void rome_unload_plugin(ECS& ecs) {

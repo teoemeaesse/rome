@@ -1,14 +1,9 @@
 #include "rm/plugin/registry.hpp"
 
 #include <algorithm>
-#include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <vector>
-
-#if defined(RM_MACOS) || defined(RM_LINUX) || defined(RM_UNIX)
-#include <dlfcn.h>
-#endif
 
 #include "rm/debug/log.hpp"
 
@@ -21,55 +16,11 @@ namespace rome::core {
 #endif
         static constexpr const char* MANIFEST_FILE = "plugin.json";
 
-        struct LoadingContext {
-            std::string_view path;
-            const LoadingContext* parent = nullptr;
-        };
-
-        static thread_local const LoadingContext* activeLoadingContext = nullptr;
-
-        struct ScopedLoadingContext {
-            explicit ScopedLoadingContext(const std::string_view path) : context{path, activeLoadingContext} { activeLoadingContext = &context; }
-
-            ~ScopedLoadingContext() { activeLoadingContext = context.parent; }
-
-            LoadingContext context;
-        };
-
-        static void* openLibrary(const std::string_view path) {
-#if defined(RM_MACOS) || defined(RM_LINUX) || defined(RM_UNIX)
-            return dlopen(std::string(path).c_str(), RTLD_NOW | RTLD_LOCAL);
-#else
-            return nullptr;
-#endif
-        }
-
-        static void* findSymbol(void* handle, const char* name) {
-            if (!handle) return nullptr;
-#if defined(RM_MACOS) || defined(RM_LINUX) || defined(RM_UNIX)
-            dlerror();
-            return dlsym(handle, name);
-#else
-            return nullptr;
-#endif
-        }
-
-        static const char* getLibraryError() {
-#if defined(RM_MACOS) || defined(RM_LINUX) || defined(RM_UNIX)
-            const char* error = dlerror();
-            return error ? error : "unknown dynamic library error";
-#else
-            return "dynamic libraries are not implemented on this platform";
-#endif
-        }
-
-        static std::string readPluginName(const std::filesystem::path& manifest) {
-            const std::string path = manifest.string();
-
-            std::ifstream stream(manifest);
+        static std::optional<Manifest> readPluginManifest(const std::filesystem::path& path) {
+            std::ifstream stream(path);
             if (!stream) {
                 RM_ERROR("Could not open plugin manifest '%s'", path.c_str());
-                return "";
+                return std::nullopt;
             }
 
             nlohmann::json json;
@@ -77,175 +28,132 @@ namespace rome::core {
                 json = nlohmann::json::parse(stream);
             } catch (const nlohmann::json::exception& e) {
                 RM_ERROR("Invalid plugin manifest '%s': %s", path.c_str(), e.what());
-                return "";
+                return std::nullopt;
             }
 
-            const auto name = json.find("name");
-            if (name == json.end() || !name->is_string() || name->get_ref<const std::string&>().empty()) {
-                RM_ERROR("Plugin manifest '%s' has no \"name\" string", path.c_str());
-                return "";
-            }
-
-            const std::string& value = name->get_ref<const std::string&>();
-            if (value.find_first_of("/\\") != std::string::npos || value.find("..") != std::string::npos) {
-                RM_ERROR("Plugin manifest '%s' has an invalid name '%s'", path.c_str(), value.c_str());
-                return "";
-            }
-
-            return value;
+            std::optional<Manifest> manifest = Manifest::fromJson(json);
+            if (!manifest) RM_ERROR("Invalid plugin manifest '%s'", path.c_str());
+            return manifest;
         }
 
-        std::string Registry::resolvePath(const std::string_view path) const {
-            namespace fs = std::filesystem;
+        static b8 accepts(const Descriptor& descriptor, const Version& version) {
+            if (descriptor.min <= version && version <= descriptor.max) return true;
 
-            fs::path requested(path);
-            if (!requested.is_absolute()) {
-                if (activeLoadingContext) {
-                    fs::path relativeToLoader = fs::path(activeLoadingContext->path).parent_path() / requested;
-                    if (fs::exists(relativeToLoader)) requested = relativeToLoader;
-                }
+            std::string range = descriptor.min.toString();
+            if (descriptor.max == Version::Max()) {
+                range += " or newer";
+            } else if (descriptor.min == Version::Zero()) {
+                range = descriptor.max.toString() + " or older";
+            } else if (descriptor.min != descriptor.max) {
+                range += " to " + descriptor.max.toString();
             }
 
-            std::error_code error;
-            fs::path resolved = fs::weakly_canonical(requested, error);
-            if (error) resolved = fs::absolute(requested, error);
-            if (error) return requested.string();
-            return resolved.string();
+            RM_ERROR("Plugin '%s' is %s, but %s was requested", descriptor.name.c_str(), version.toString().c_str(), range.c_str());
+            return false;
         }
+
+        Registry::Registry(const std::filesystem::path& pluginDirectory) : pluginDirectory(pluginDirectory) {}
 
         b8 Registry::load(Descriptor&& descriptor, ECS& ecs) {
-            const std::string resolvedPath = resolvePath(descriptor.path);
-            if (resolvedPath.empty()) return false;
+            namespace fs = std::filesystem;
 
-            {
-                std::unique_lock lock(pluginsLock);
-                for (const auto& entry : libraries) {
-                    const Library& library = entry.second;
-                    if (library.getLoadingPath() == resolvedPath) {
-                        return true;
-                    }
-                }
+            for (const auto& [id, library] : libraries) {
+                const Manifest& loaded = library->getManifest();
+                if (loaded.name == descriptor.name) return accepts(descriptor, loaded.version);
             }
-
-            for (const LoadingContext* context = activeLoadingContext; context; context = context->parent) {
-                if (context->path == resolvedPath) {
-                    RM_ERROR("Could not load plugin '%s': circular plugin dependency", resolvedPath.c_str());
-                    return false;
-                }
+            if (loading.contains(descriptor.name)) {
+                RM_ERROR("Could not load plugin '%s': circular plugin dependency", descriptor.name.c_str());
+                return false;
             }
-
-            void* handle = openLibrary(resolvedPath);
-            if (!handle) {
-                RM_ERROR("Could not load plugin '%s': %s", resolvedPath.c_str(), getLibraryError());
+            if (pluginDirectory.empty()) {
+                RM_ERROR("Could not load plugin '%s': no plugin directory", descriptor.name.c_str());
                 return false;
             }
 
-            auto* loadSymbol = findSymbol(handle, LOAD_SYMBOL);
-            if (!loadSymbol) {
-                RM_ERROR("Plugin '%s' is missing '%s': %s", resolvedPath.c_str(), LOAD_SYMBOL, getLibraryError());
-                Library{INVALID_ID, Descriptor{resolvedPath}, handle};
+            const fs::path folder = pluginDirectory / descriptor.name;
+            std::optional<Manifest> manifest = readPluginManifest(folder / MANIFEST_FILE);
+            if (!manifest) return false;
+            if (manifest->name != descriptor.name) {
+                RM_ERROR("Could not load plugin '%s': its manifest is named '%s'", descriptor.name.c_str(), manifest->name.c_str());
+                return false;
+            }
+            if (!accepts(descriptor, manifest->version)) return false;
+
+            const std::string file = descriptor.name + LIBRARY_SUFFIX;
+            std::error_code error;
+            fs::path path = folder / file;
+            if (!fs::is_regular_file(path, error)) path = folder / "bin" / file;
+            if (!fs::is_regular_file(path, error)) {
+                RM_ERROR("Plugin '%s' has no library '%s' next to its manifest or in bin/", descriptor.name.c_str(), file.c_str());
                 return false;
             }
 
-            auto load = reinterpret_cast<LoadFn>(loadSymbol);
+            std::unique_ptr<Library> library = Library::open(std::move(*manifest), path);
+            if (!library) return false;
 
-            ScopedLoadingContext loadingContext(resolvedPath);
-            load(ecs);
+            loading.insert(descriptor.name);
+            const b8 loaded = library->load(ecs);
+            loading.erase(descriptor.name);
+            if (!loaded) return false;
 
-            std::unique_lock lock(pluginsLock);
-            ID id = nextId++;
-            descriptor.path = resolvedPath;
-            libraries.try_emplace(id, id, std::move(descriptor), handle);
+            libraries.try_emplace(nextId++, std::move(library));
             return true;
         }
 
-        b8 Registry::loadDirectory(const std::filesystem::path& directory, ECS& ecs) {
+        b8 Registry::loadAll(ECS& ecs) {
             namespace fs = std::filesystem;
 
             std::error_code error;
-            if (!fs::is_directory(directory, error)) {
-                RM_ERROR("Plugin directory '%s' does not exist", directory.string().c_str());
+            if (!fs::is_directory(pluginDirectory, error)) {
+                RM_ERROR("Plugin directory '%s' does not exist", pluginDirectory.string().c_str());
                 return false;
             }
 
-            std::vector<fs::path> manifests;
-            for (const fs::directory_entry& entry : fs::directory_iterator(directory, error)) {
-                const fs::path manifest = entry.path() / MANIFEST_FILE;
-                if (entry.is_directory(error) && fs::is_regular_file(manifest, error)) manifests.push_back(manifest);
+            std::vector<std::string> names;
+            for (const fs::directory_entry& entry : fs::directory_iterator(pluginDirectory, error)) {
+                if (entry.is_directory(error) && fs::is_regular_file(entry.path() / MANIFEST_FILE, error))
+                    names.push_back(entry.path().filename().string());
             }
-            std::sort(manifests.begin(), manifests.end());
+            std::sort(names.begin(), names.end());
 
             b8 success = true;
-            for (const fs::path& manifest : manifests) {
-                const std::string name = readPluginName(manifest);
-                if (name.empty()) {
-                    success = false;
-                    continue;
-                }
-
-                const std::string file = name + LIBRARY_SUFFIX;
-                fs::path library = manifest.parent_path() / file;
-                if (!fs::is_regular_file(library, error)) library = manifest.parent_path() / "bin" / file;
-                if (!fs::is_regular_file(library, error)) {
-                    RM_ERROR("Plugin '%s' has no library '%s' next to its manifest or in bin/", name.c_str(), file.c_str());
-                    success = false;
-                    continue;
-                }
-
-                if (!load(Descriptor{library.string()}, ecs)) success = false;
+            for (const std::string& name : names) {
+                if (!load(Builder(name).build(), ecs)) success = false;
             }
 
             return success;
         }
 
         b8 Registry::unload(ID id, ECS& ecs) {
-            decltype(libraries)::node_type library;
-            {
-                std::unique_lock lock(pluginsLock);
-                auto it = libraries.find(id);
-                if (it == libraries.end()) return false;
+            auto it = libraries.find(id);
+            if (it == libraries.end()) return false;
 
-                library = libraries.extract(it);
-            }
-
-            library.mapped().unload(ecs);
+            std::unique_ptr<Library> library = std::move(it->second);
+            libraries.erase(it);
+            library->unload(ecs);
             return true;
         }
 
-        b8 Registry::unload(const std::string_view path, ECS& ecs) { return unload(get(path), ecs); }
+        b8 Registry::unload(const std::string_view name, ECS& ecs) { return unload(get(name), ecs); }
 
         void Registry::unloadAll(ECS& ecs) {
-            while (true) {
-                ID id = INVALID_ID;
-                {
-                    std::shared_lock lock(pluginsLock);
-                    if (libraries.empty()) return;
-                    for (const auto& [libraryId, library] : libraries) {
-                        if (libraryId > id) id = libraryId;
-                    }
-                }
-                unload(id, ecs);
-            }
+            while (!libraries.empty()) unload(libraries.rbegin()->first, ecs);
         }
 
         b8 Registry::check(ID id) const noexcept {
-            std::shared_lock lock(pluginsLock);
             return libraries.find(id) != libraries.end();
         }
 
-        b8 Registry::check(const std::string_view path) const { return get(path) != INVALID_ID; }
+        b8 Registry::check(const std::string_view name) const { return get(name) != INVALID_ID; }
 
-        ID Registry::get(const std::string_view path) const {
-            const std::string resolvedPath = resolvePath(path);
-            std::shared_lock lock(pluginsLock);
+        ID Registry::get(const std::string_view name) const {
             for (const auto& [id, library] : libraries) {
-                if (library.getLoadingPath() == resolvedPath) return id;
+                if (library->getManifest().name == name) return id;
             }
             return INVALID_ID;
         }
 
         u32 Registry::getSize() const noexcept {
-            std::shared_lock lock(pluginsLock);
             return libraries.size();
         }
     }  // namespace Plugin

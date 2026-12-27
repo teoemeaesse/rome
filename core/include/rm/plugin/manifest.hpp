@@ -3,6 +3,7 @@
 #include <compare>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "nlohmann/json_fwd.hpp"
 #include "rm/prelude.hpp"
@@ -16,27 +17,56 @@ namespace rome::core {
         /**
          * @brief A semantic plugin version.
          */
-        struct Version {
-            u32 major = 0;
-            u32 minor = 0;
-            u32 patch = 0;
-
+        class Version final {
+            public:
             auto operator<=>(const Version&) const = default;
 
+            /**
+             * @brief Writes the version as major.minor.patch.
+             * @return The version text.
+             */
+            [[nodiscard]] std::string toString() const;
+
+            /**
+             * @brief Gets version zero (0.0.0).
+             * @return Version zero.
+             */
+            [[nodiscard]] static Version Zero() noexcept;
+
+            /**
+             * @brief Gets the highest possible version.
+             * @return The highest version.
+             */
+            [[nodiscard]] static Version Max() noexcept;
+
+            /**
+             * @brief Parses a version written as major.minor.patch.
+             * @param text The version text.
+             * @return The version, or nullopt if the version text is invalid.
+             */
+            [[nodiscard]] static std::optional<Version> fromString(const std::string_view text) noexcept;
+
+            private:
             RM_REFLECT;
+
+            u32 major;
+            u32 minor;
+            u32 patch;
+
+            Version(const u32 major, const u32 minor, const u32 patch) noexcept;
         };
 
         /**
          * @brief The properties declared in a plugin.json.
          */
         struct Manifest {
-            std::string name;         ///< The plugin name. Also names its library file.
-            UUID uuid = UUID::Nil();  ///< The plugin UUID.
-            Version version;          ///< The plugin version.
-            std::string author;       ///< The plugin author.
-            std::string date;         ///< The plugin creation date.
-            std::string description;  ///< A short plugin description.
-            std::string digest;       ///< The digest of the plugin sources.
+            std::string name;                   ///< The plugin name. Also names its library file.
+            UUID uuid = UUID::Nil();            ///< The plugin UUID.
+            Version version = Version::Zero();  ///< The plugin version.
+            std::string author;                 ///< The plugin author.
+            std::string date;                   ///< The plugin creation date.
+            std::string description;            ///< A short plugin description.
+            std::string digest;                 ///< The digest of the plugin sources.
 
             RM_REFLECT;
 

@@ -3,6 +3,7 @@
 #include "rm/app/strategy.hpp"
 #include "rm/chrono/rate.hpp"
 #include "rm/ecs/ecs.hpp"
+#include "rm/platform/platform.hpp"
 
 namespace rome::core {
     /**
@@ -28,10 +29,9 @@ namespace rome::core {
 
         /**
          * @brief Loads the application's plugins.
-         * @param directory Holds one folder per plugin, each with a plugin.json.
          * @return True if every plugin loaded successfully, false otherwise.
          */
-        b8 loadPlugins(const std::filesystem::path& directory);
+        b8 loadPlugins();
 
         /**
          * @brief Initializes the application.
@@ -77,13 +77,14 @@ namespace rome::core {
             u32 tickRate = 60;           ///< The target update rate of the application.
             u32 renderRate = 60;         ///< The target framerate of the application. 0 will sync with tick rate.
 
+            // Holds one folder per plugin, named after it and holding its plugin.json.
+            std::filesystem::path pluginDirectory = Platform::getExecutablePath().parent_path() / "bin";
+
             // Metrics. Enable as needed.
             b8 isMemoryLogging = false;       ///< Whether to log memory allocations.
             b8 isPerformanceLogging = false;  ///< Whether to log performance metrics.
-
-            // These are not too important, just leave them as they are.
-            f64 tickRateWindow = 1.0f;    ///< The window to average the tick rate over (in seconds).
-            f64 renderRateWindow = 1.0f;  ///< The window to average the render rate over (in seconds).
+            f64 tickRateWindow = 1.0f;        ///< The window to average the tick rate over (in seconds).
+            f64 renderRateWindow = 1.0f;      ///< The window to average the render rate over (in seconds).
         };
 
         /**
@@ -113,6 +114,11 @@ namespace rome::core {
 
             Builder& setRenderRateWindow(f64 renderRateWindow) {
                 config.renderRateWindow = renderRateWindow;
+                return *this;
+            }
+
+            inline Builder& setPluginDirectory(const std::filesystem::path& pluginDirectory) {
+                config.pluginDirectory = pluginDirectory;
                 return *this;
             }
 

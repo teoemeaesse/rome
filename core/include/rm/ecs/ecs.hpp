@@ -10,7 +10,11 @@ namespace rome::core {
      */
     class ECS {
         public:
-        ECS();
+        /**
+         * @brief Creates an empty ECS.
+         * @param pluginDirectory Holds one folder per plugin, named after it and holding its plugin.json.
+         */
+        explicit ECS(const std::filesystem::path& pluginDirectory = {});
         ~ECS();
         ECS(const ECS&) = delete;
         ECS& operator=(const ECS&) = delete;
@@ -169,65 +173,64 @@ namespace rome::core {
         void runSystems();
 
         /**
-         * @brief Loads a plugin dynamic library.
+         * @brief Loads the plugin matching a descriptor.
          * @param descriptor The descriptor for the plugin.
          * @return True if the plugin loaded or was already loaded, false otherwise.
          */
         b8 loadPlugin(Plugin::Descriptor&& descriptor);
 
         /**
-         * @brief Loads every plugin in a plugin directory.
-         * @param directory Holds one folder per plugin, each with a plugin.json.
+         * @brief Loads every plugin in the plugin directory.
          * @return True if every plugin loaded successfully, false otherwise.
          */
-        b8 loadPlugins(const std::filesystem::path& directory);
+        b8 loadPlugins();
 
         /**
          * @brief Creates a plugin builder.
-         * @param path The plugin library path.
+         * @param name The plugin name.
          * @return A builder to describe the plugin.
          */
-        Plugin::Builder createPlugin(const std::string_view path);
+        Plugin::Builder createPlugin(const std::string_view name);
 
         /**
-         * @brief Unloads a plugin dynamic library.
+         * @brief Unloads a plugin.
          * @param id The loaded plugin ID.
          * @return True if the plugin exists in the registry, false otherwise.
          */
         b8 unloadPlugin(Plugin::ID id);
 
         /**
-         * @brief Unloads a plugin dynamic library by path.
-         * @param path The plugin library path.
+         * @brief Unloads a plugin by name.
+         * @param name The plugin name.
          * @return True if the plugin exists in the registry, false otherwise.
          */
-        b8 unloadPlugin(const std::string_view path);
+        b8 unloadPlugin(const std::string_view name);
 
         /**
-         * @brief Unloads every plugin dynamic library.
+         * @brief Unloads every plugin.
          */
         void unloadPlugins();
 
         /**
-         * @brief Checks whether a plugin dynamic library has been loaded.
+         * @brief Checks whether a plugin has been loaded.
          * @param id The plugin ID to check.
          * @return True if the plugin exists in the registry, false otherwise.
          */
         b8 checkPlugin(Plugin::ID id) const noexcept;
 
         /**
-         * @brief Checks whether a plugin dynamic library has been loaded by path.
-         * @param path The plugin library path to check.
+         * @brief Checks whether a plugin has been loaded by name.
+         * @param name The plugin name to check.
          * @return True if the plugin exists in the registry, false otherwise.
          */
-        b8 checkPlugin(const std::string_view path) const;
+        b8 checkPlugin(const std::string_view name) const;
 
         /**
-         * @brief Gets a loaded plugin ID by path.
-         * @param path The plugin path to look up.
+         * @brief Gets a loaded plugin ID by name.
+         * @param name The plugin name to look up.
          * @return The plugin ID, or Plugin::INVALID_ID if not found.
          */
-        Plugin::ID getPluginID(const std::string_view path) const;
+        Plugin::ID getPluginID(const std::string_view name) const;
 
         /**
          * @brief Gets the number of loaded plugins.
@@ -301,7 +304,7 @@ namespace rome::core {
         Component::Registry components;  ///< The registry for all components in the ECS.
         Entity::Registry entities;       ///< The registry for all entities in the ECS.
         Event::Registry events;          ///< The registry for all events in the ECS.
-        Plugin::Registry plugins;        ///< Loaded plugin dynamic libraries.
+        Plugin::Registry plugins;        ///< The registry for all plugins in the ECS.
         World world;                     ///< A reference to the ECS state.
     };
 }  // namespace rome::core

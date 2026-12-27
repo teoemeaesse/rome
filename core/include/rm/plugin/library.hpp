@@ -1,8 +1,9 @@
 #pragma once
 
-#include <string>
+#include <filesystem>
+#include <memory>
 
-#include "rm/plugin/descriptor.hpp"
+#include "rm/plugin/manifest.hpp"
 #include "rm/plugin/plugin.hpp"
 
 namespace rome::core {
@@ -12,16 +13,26 @@ namespace rome::core {
          */
         class Library final {
             public:
-            Library(ID id, Descriptor&& descriptor, void* handle);
             ~Library();
             Library(const Library& other) = delete;
-            Library(Library&& other) noexcept;
-
+            Library(Library&& other) = delete;
             Library& operator=(const Library& other) = delete;
-            Library& operator=(Library&& other) noexcept;
+            Library& operator=(Library&& other) = delete;
 
-            inline ID getID() const noexcept { return id; }
-            inline std::string_view getLoadingPath() const noexcept { return descriptor.path; }
+            /**
+             * @brief Attempts to open a plugin dynamic library.
+             * @param manifest The plugin manifest.
+             * @param path The plugin library path.
+             * @return The open library, or null if it could not be opened.
+             */
+            static std::unique_ptr<Library> open(Manifest&& manifest, const std::filesystem::path& path);
+
+            /**
+             * @brief Runs the plugin load hook, unwinding if it fails or throws.
+             * @param ecs The ECS instance.
+             * @return True if the plugin exports a load hook and it succeeded, false otherwise.
+             */
+            b8 load(ECS& ecs);
 
             /**
              * @brief Runs the plugin unload hook if one was exported.
@@ -29,12 +40,17 @@ namespace rome::core {
              */
             void unload(ECS& ecs);
 
-            private:
-            void close() noexcept;
+            inline const Manifest& getManifest() const noexcept { return manifest; }
+            inline std::string_view getPath() const noexcept { return path; }
 
-            ID id = INVALID_ID;      ///< The plugin ID assigned to this loaded library.
-            Descriptor descriptor;   ///< The loaded plugin descriptor.
-            void* handle = nullptr;  ///< The native dynamic library handle.
+            private:
+            Library(Manifest&& manifest, const std::string& path, void* handle);
+
+            void* findSymbol(const char* name) const;
+
+            Manifest manifest;  ///< The plugin manifest.
+            std::string path;   ///< The resident path.
+            void* handle;       ///< The native dynamic library handle.
         };
     }  // namespace Plugin
 }  // namespace rome::core

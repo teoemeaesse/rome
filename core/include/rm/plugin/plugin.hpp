@@ -18,7 +18,7 @@ namespace rome::core {
         inline constexpr const char* LOAD_SYMBOL = "rome_load_plugin";
         inline constexpr const char* UNLOAD_SYMBOL = "rome_unload_plugin";
 
-        using LoadFn = void (*)(ECS&);
+        using LoadFn = b8 (*)(ECS&);
         using UnloadFn = void (*)(ECS&);
     }  // namespace Plugin
 }  // namespace rome::core

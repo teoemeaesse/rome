@@ -1,7 +1,13 @@
 #include "rm/ecs/ecs.hpp"
 
 namespace rome::core {
-    ECS::ECS() : systems(), components(), entities(), events(), world{systems, components, entities, events} {}
+    ECS::ECS(const std::filesystem::path& pluginDirectory)
+        : systems(),
+          components(),
+          entities(),
+          events(),
+          plugins(pluginDirectory),
+          world{systems, components, entities, events} {}
 
     ECS::~ECS() {
         unloadPlugins();
@@ -72,20 +78,20 @@ namespace rome::core {
         return plugins.load(std::move(descriptor), *this);
     }
 
-    b8 ECS::loadPlugins(const std::filesystem::path& directory) {
-        return plugins.loadDirectory(directory, *this);
+    b8 ECS::loadPlugins() {
+        return plugins.loadAll(*this);
     }
 
-    Plugin::Builder ECS::createPlugin(const std::string_view path) {
-        return Plugin::Builder(path);
+    Plugin::Builder ECS::createPlugin(const std::string_view name) {
+        return Plugin::Builder(name);
     }
 
     b8 ECS::unloadPlugin(Plugin::ID id) {
         return plugins.unload(id, *this);
     }
 
-    b8 ECS::unloadPlugin(const std::string_view path) {
-        return plugins.unload(path, *this);
+    b8 ECS::unloadPlugin(const std::string_view name) {
+        return plugins.unload(name, *this);
     }
 
     void ECS::unloadPlugins() {
@@ -96,12 +102,12 @@ namespace rome::core {
         return plugins.check(id);
     }
 
-    b8 ECS::checkPlugin(const std::string_view path) const {
-        return plugins.check(path);
+    b8 ECS::checkPlugin(const std::string_view name) const {
+        return plugins.check(name);
     }
 
-    Plugin::ID ECS::getPluginID(const std::string_view path) const {
-        return plugins.get(path);
+    Plugin::ID ECS::getPluginID(const std::string_view name) const {
+        return plugins.get(name);
     }
 
     u32 ECS::getPluginCount() const noexcept {

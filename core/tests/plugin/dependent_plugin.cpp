@@ -18,14 +18,15 @@ RM_REFLECT_IMPL(DependentPluginState, "DependentPluginState", Fields().with<&Dep
 static Plugin::ID dependencyPluginId = Plugin::INVALID_ID;
 static System::ID dependentSystemId = System::INVALID_ID;
 
-extern "C" RM_PLUGIN_API void rome_load_plugin(ECS& ecs) {
+extern "C" RM_PLUGIN_API b8 rome_load_plugin(ECS& ecs) {
     Plugin::Descriptor dependency = ecs.createPlugin(RM_TEST_DEPENDENCY_PLUGIN_FILE).build();
 
-    ecs.loadPlugin(std::move(dependency));
+    if (!ecs.loadPlugin(std::move(dependency))) return false;
     dependencyPluginId = ecs.getPluginID(RM_TEST_DEPENDENCY_PLUGIN_FILE);
     ecs.submitComponent<DependentPluginState>();
     ecs.submitSystem(ecs.createSystem("test.plugin.dependent").writes<DependentPluginState>().requireFull().build([](System::Context&) {}));
     dependentSystemId = ecs.getSystemID("test.plugin.dependent");
+    return true;
 }
 
 extern "C" RM_PLUGIN_API void rome_unload_plugin(ECS& ecs) {

@@ -15,10 +15,11 @@ RM_REFLECT_IMPL(DependencyPluginState, "DependencyPluginState", Fields().with<&D
 
 static System::ID dependencySystemId = System::INVALID_ID;
 
-extern "C" RM_PLUGIN_API void rome_load_plugin(ECS& ecs) {
+extern "C" RM_PLUGIN_API b8 rome_load_plugin(ECS& ecs) {
     ecs.submitComponent<DependencyPluginState>();
     ecs.submitSystem(ecs.createSystem("test.plugin.dependency").writes<DependencyPluginState>().requireFull().build([](System::Context&) {}));
     dependencySystemId = ecs.getSystemID("test.plugin.dependency");
+    return true;
 }
 
 extern "C" RM_PLUGIN_API void rome_unload_plugin(ECS& ecs) {
