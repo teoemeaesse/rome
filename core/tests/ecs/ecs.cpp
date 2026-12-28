@@ -2,39 +2,29 @@
 
 #include <gtest/gtest.h>
 
+#include "ecs/support.hpp"
 #include "rm/ecs/system/view.hpp"
-#include "rm/reflection/traits/field.hpp"
 
 using namespace rome;
 using namespace rome::core;
-
-struct Position {
-    f32 x, y;
-
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(Position, "Position", Fields().with<&Position::x>("x").with<&Position::y>("y"));
-
-struct Velocity {
-    f32 dx, dy;
-
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(Velocity, "Velocity", Fields().with<&Velocity::dx>("dx").with<&Velocity::dy>("dy"));
 
 TEST(ECS, RunSystem_GroupView_MatchesGroup) {
     ECS ecs;
     u32 iterations = 0;
 
-    System::ID id =
-        ecs.submitSystem(ecs.createSystem("movement").reads<Velocity>().writes<Position>().requireFull().build([&](System::Context& ctx) {
-            System::View<Position, Velocity> view(ctx);
-            for (auto&& [position, velocity] : view) {
-                position.x += velocity.dx;
-                position.y += velocity.dy;
-                iterations++;
-            }
-        }));
+    ASSERT_TRUE(ecs.submitSystem(ecs.createSystem("movement")
+                                     .reads<Velocity>()
+                                     .writes<Position>()
+                                     .requireFull()
+                                     .build([&](System::Context& ctx) {
+                                         System::View<Position, Velocity> view(ctx);
+                                         for (auto&& [position, velocity] : view) {
+                                             position.x += velocity.dx;
+                                             position.y += velocity.dy;
+                                             iterations++;
+                                         }
+                                     })));
+    const System::ID id = ecs.getSystemID("movement");
 
     Entity moving = ecs.createEntity();
     ecs.addComponent<Position>(moving, 1.0f, 2.0f);
@@ -60,15 +50,19 @@ TEST(ECS, SubmitSystem_ExistingEntity_MatchesGroup) {
     ecs.addComponent<Position>(entity, 1.0f, 2.0f);
     ecs.addComponent<Velocity>(entity, 3.0f, 4.0f);
 
-    System::ID id =
-        ecs.submitSystem(ecs.createSystem("movement").reads<Velocity>().writes<Position>().requireFull().build([&](System::Context& ctx) {
-            System::View<Position, Velocity> view(ctx);
-            for (auto&& [position, velocity] : view) {
-                position.x += velocity.dx;
-                position.y += velocity.dy;
-                iterations++;
-            }
-        }));
+    ASSERT_TRUE(ecs.submitSystem(ecs.createSystem("movement")
+                                     .reads<Velocity>()
+                                     .writes<Position>()
+                                     .requireFull()
+                                     .build([&](System::Context& ctx) {
+                                         System::View<Position, Velocity> view(ctx);
+                                         for (auto&& [position, velocity] : view) {
+                                             position.x += velocity.dx;
+                                             position.y += velocity.dy;
+                                             iterations++;
+                                         }
+                                     })));
+    const System::ID id = ecs.getSystemID("movement");
 
     ecs.runSystem(id);
 
@@ -90,7 +84,8 @@ TEST(ECS, Check_SubmitRevokeDeclarations_OK) {
     EXPECT_TRUE(ecs.revokeComponent("Position"));
     EXPECT_FALSE(ecs.checkComponent<Position>());
 
-    EXPECT_TRUE(ecs.submitSystem(ecs.createSystem("movement").writes<Velocity>().requireFull().build([](System::Context&) {})));
+    EXPECT_TRUE(
+        ecs.submitSystem(ecs.createSystem("movement").writes<Velocity>().requireFull().build([](System::Context&) {})));
     System::ID system = ecs.getSystemID("movement");
     ASSERT_NE(system, System::INVALID_ID);
     EXPECT_TRUE(ecs.checkSystem(system));

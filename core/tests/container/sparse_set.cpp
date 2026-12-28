@@ -9,12 +9,14 @@
 
 using namespace rome::core;
 
-struct TestStruct {
-    rome::i32 a;
-    rome::i32 b;
-    TestStruct(rome::i32 a, rome::i32 b) : a(a), b(b) {}
-    bool operator==(const TestStruct& other) const { return a == other.a && b == other.b; }
-};
+namespace {
+    struct TestStruct {
+        rome::i32 a;
+        rome::i32 b;
+        TestStruct(rome::i32 a, rome::i32 b) : a(a), b(b) {}
+        bool operator==(const TestStruct& other) const { return a == other.a && b == other.b; }
+    };
+}  // namespace
 
 TEST(SparseSet, Constructors_DefaultCopyMove_OK) {
     SparseSet<char> set;
@@ -50,14 +52,20 @@ TEST(SparseSet, Assignment_DefaultCopyMove_OK) {
     EXPECT_TRUE(set.contains(0));
     EXPECT_EQ(set.getSize(), 1);
 
-    SparseSet<char> copy = set;
+    SparseSet<char> copy;
+    copy.insert(7, 'q');
+    copy = set;
+    EXPECT_FALSE(copy.contains(7));
     EXPECT_TRUE(copy.contains(0));
     EXPECT_EQ(copy.getSize(), 1);
     copy.insert(1, 'p');
     EXPECT_TRUE(copy.contains(1) && copy.contains(0));
     EXPECT_EQ(copy.getSize(), 2);
 
-    SparseSet<char> move = std::move(copy);
+    SparseSet<char> move;
+    move.insert(7, 'q');
+    move = std::move(copy);
+    EXPECT_FALSE(move.contains(7));
     EXPECT_TRUE(move.contains(1) && move.contains(0));
     EXPECT_EQ(move.getSize(), 2);
     move.insert(2, 'p');

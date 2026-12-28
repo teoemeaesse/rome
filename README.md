@@ -25,7 +25,7 @@ Before anything else, run the setup script. This will get and install all the ne
 ```
 ./build.sh
 ```
-To build the tests, run the script with the ```-t``` flag
+To build and run the tests, run the script with the ```-t``` flag. Add ```--filter <regex>``` to run only the tests whose names match.
 
 ## Engine structure
 **rome** is divided into two main parts:

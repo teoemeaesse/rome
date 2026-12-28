@@ -5,36 +5,39 @@
 using namespace rome;
 using namespace rome::core;
 
-class TestStrategy final : public ApplicationStrategy {
-    public:
-    TestStrategy() : ApplicationStrategy([](f64) {}, [](f64) {}) {}
+namespace {
+    class TestStrategy final : public ApplicationStrategy {
+        public:
+        TestStrategy() : ApplicationStrategy([](f64) {}, [](f64) {}) {}
 
-    void run(f64 tickRate, f64 renderRate) override {
-        observedTickRate = tickRate;
-        observedRenderRate = renderRate;
-        runs++;
-        status = Status::Done;
-    }
+        void run(f64 tickRate, f64 renderRate) override {
+            observedTickRate = tickRate;
+            observedRenderRate = renderRate;
+            runs++;
+            status = Status::Done;
+        }
 
-    u32 runs = 0;
-    f64 observedTickRate = 0.0;
-    f64 observedRenderRate = 0.0;
-};
+        u32 runs = 0;
+        f64 observedTickRate = 0.0;
+        f64 observedRenderRate = 0.0;
+    };
 
-class TestApplication final : public Application {
-    public:
-    TestApplication(const Config& config, Unique<ApplicationStrategy>&& strategy) : Application(config, std::move(strategy)) {}
+    class TestApplication final : public Application {
+        public:
+        TestApplication(const Config& config, Unique<ApplicationStrategy>&& strategy)
+            : Application(config, std::move(strategy)) {}
 
-    void setup() override {}
-    void shutdown() override {}
-    void tick(f64) override { ticks++; }
-    void render(f64) override { renders++; }
+        void setup() override {}
+        void shutdown() override {}
+        void tick(f64) override { ticks++; }
+        void render(f64) override { renders++; }
 
-    const Config& getConfig() const { return config; }
+        const Config& getConfig() const { return config; }
 
-    u32 ticks = 0;
-    u32 renders = 0;
-};
+        u32 ticks = 0;
+        u32 renders = 0;
+    };
+}  // namespace
 
 TEST(ApplicationBuilder, Build_CustomValues_OK) {
     Application::Config config = Application::Builder()
@@ -58,7 +61,8 @@ TEST(ApplicationBuilder, Build_CustomValues_OK) {
 
 TEST(Application, Start_CustomStrategy_OK) {
     auto* rawStrategy = new TestStrategy();
-    TestApplication app(Application::Builder().setTickRate(15).setRenderRate(45).build(), Unique<ApplicationStrategy>(rawStrategy));
+    TestApplication app(Application::Builder().setTickRate(15).setRenderRate(45).build(),
+                        Unique<ApplicationStrategy>(rawStrategy));
 
     app.start();
 

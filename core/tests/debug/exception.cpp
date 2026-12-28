@@ -1,8 +1,8 @@
+#include "rm/debug/exception.hpp"
+
 #include <gtest/gtest.h>
 
 #include <string>
-
-#include "rm/debug/exception.hpp"
 
 using namespace rome::core;
 

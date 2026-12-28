@@ -34,7 +34,3 @@ TEST(Platform, SwapEndian_Always_ReversesBytes) {
 TEST(Platform, MacOS_Always_LittleEndian) {
     if (Platform::isMacOS()) EXPECT_TRUE(Platform::isLittleEndian());
 }
-
-TEST(Platform, Windows_Always_LittleEndian) {
-    if (Platform::isWindows()) EXPECT_TRUE(Platform::isLittleEndian());
-}

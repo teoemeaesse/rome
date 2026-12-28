@@ -19,7 +19,8 @@ usage() {
     echo -e "Usage: $0 [options]"
     echo "Options:"
     echo "  --release, -f    Build in release mode with optimizations."
-    echo "  --tests, -t      Build core tests."
+    echo "  --tests, -t      Build and run the core tests."
+    echo "  --filter <regex> Run only the tests that match (implies --tests)."
     echo "  --no-metrics     Build without RM_METRICS."
     echo "  --sdk, -s        Create an SDK in ./sdk instead of a distribution in ./dist."
     echo "  --help, -h       Display this help message."
@@ -28,30 +29,45 @@ usage() {
 RELEASE_FLAG=""
 METRICS_FLAG=""
 TESTS=0
+TEST_FILTER=""
 SDK=0
 
 cd "$PROJECT_ROOT"
 
-for arg in "$@"; do
-    case "$arg" in
+while [ $# -gt 0 ]; do
+    case "$1" in
         --release|-f)
             RELEASE_FLAG="--release"
+            shift
             ;;
         --tests|-t)
             TESTS=1
+            shift
+            ;;
+        --filter)
+            shift
+            if [ -z "${1:-}" ]; then
+                echo -e "${RED}--filter requires a regex.${NC}"
+                exit 1
+            fi
+            TESTS=1
+            TEST_FILTER="$1"
+            shift
             ;;
         --no-metrics)
             METRICS_FLAG="--no-metrics"
+            shift
             ;;
         --sdk|-s)
             SDK=1
+            shift
             ;;
         --help|-h)
             usage
             exit 0
             ;;
         *)
-            echo -e "${RED}Unknown option: $arg${NC}"
+            echo -e "${RED}Unknown option: $1${NC}"
             usage
             exit 1
             ;;
@@ -59,7 +75,11 @@ for arg in "$@"; do
 done
 
 if [ "$TESTS" -eq 1 ]; then
-    BUILD_STAMP="tests"
+    echo -e "${GREEN}Building core tests...${NC}"
+    (cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG --tests ${TEST_FILTER:+--filter "$TEST_FILTER"})
+    echo -e "${YELLOW}Skipping sandbox and packaging because tests are enabled.${NC}"
+    echo -e "${GREEN}Root build script completed.${NC}"
+    exit 0
 fi
 
 if [ -n "$RELEASE_FLAG" ]; then
@@ -119,23 +139,18 @@ build_plugins() {
 }
 
 echo -e "${GREEN}Building core module...${NC}"
-if [ "$TESTS" -eq 1 ]; then
-    (cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG --tests)
-    echo -e "${YELLOW}Skipping sandbox and packaging because tests are enabled.${NC}"
+rm -rf "$CORE_PREFIX"
+mkdir -p "$CORE_PREFIX"
+(cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG --install --prefix "$CORE_PREFIX")
+
+build_plugins
+
+if [ "$SDK" -eq 1 ]; then
+    package_sdk
 else
-    rm -rf "$CORE_PREFIX"
-    mkdir -p "$CORE_PREFIX"
-    (cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG --install --prefix "$CORE_PREFIX")
-
-    build_plugins
-
-    if [ "$SDK" -eq 1 ]; then
-        package_sdk
-    else
-        "${TOOLS_DIR}/build_app.sh" sandbox --sdk "$CORE_PREFIX" $RELEASE_FLAG
-        "${TOOLS_DIR}/package_dist.sh" --app sandbox/bin/sandbox --plugins engine/plugins \
-            --output "$DIST_DIR" --sdk "$CORE_PREFIX"
-    fi
+    "${TOOLS_DIR}/build_app.sh" sandbox --sdk "$CORE_PREFIX" $RELEASE_FLAG
+    "${TOOLS_DIR}/package_dist.sh" --app sandbox/bin/sandbox --plugins engine/plugins \
+        --output "$DIST_DIR" --sdk "$CORE_PREFIX"
 fi
 
 echo -e "${GREEN}Root build script completed.${NC}"

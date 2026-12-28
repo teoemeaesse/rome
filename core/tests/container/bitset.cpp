@@ -46,14 +46,20 @@ TEST(BitSet, Assignment_DefaultCopyMove_OK) {
     EXPECT_TRUE(mask.test(127));
     EXPECT_EQ(mask.count(), 1u);
 
-    BitSet<InlineBits> copy = mask;
+    BitSet<InlineBits> copy;
+    copy.set(BigId);
+    copy = mask;
+    EXPECT_FALSE(copy.test(BigId));
     EXPECT_TRUE(copy.test(127));
     EXPECT_EQ(copy.count(), 1u);
     copy.set(42);
     EXPECT_TRUE(copy.test(42));
     EXPECT_EQ(copy.count(), 2u);
 
-    BitSet<InlineBits> move = std::move(copy);
+    BitSet<InlineBits> move;
+    move.set(BigId);
+    move = std::move(copy);
+    EXPECT_FALSE(move.test(BigId));
     EXPECT_TRUE(move.test(42));
     EXPECT_EQ(move.count(), 2u);
     move.set(13);

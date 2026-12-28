@@ -3,8 +3,6 @@
 #include "rm/reflection/external/primitives.hpp"
 #include "rm/reflection/traits/field.hpp"
 
-#include <utility>
-
 using namespace rome;
 using namespace rome::core;
 
@@ -19,12 +17,13 @@ static Plugin::ID dependencyPluginId = Plugin::INVALID_ID;
 static System::ID dependentSystemId = System::INVALID_ID;
 
 extern "C" RM_PLUGIN_API b8 rome_load_plugin(ECS& ecs) {
-    Plugin::Descriptor dependency = ecs.createPlugin(RM_TEST_DEPENDENCY_PLUGIN_FILE).build();
-
-    if (!ecs.loadPlugin(std::move(dependency))) return false;
-    dependencyPluginId = ecs.getPluginID(RM_TEST_DEPENDENCY_PLUGIN_FILE);
+    if (!ecs.loadPlugin(ecs.createPlugin("dependency").build())) return false;
+    dependencyPluginId = ecs.getPluginID("dependency");
     ecs.submitComponent<DependentPluginState>();
-    ecs.submitSystem(ecs.createSystem("test.plugin.dependent").writes<DependentPluginState>().requireFull().build([](System::Context&) {}));
+    ecs.submitSystem(ecs.createSystem("test.plugin.dependent")
+                         .writes<DependentPluginState>()
+                         .requireFull()
+                         .build([](System::Context&) {}));
     dependentSystemId = ecs.getSystemID("test.plugin.dependent");
     return true;
 }

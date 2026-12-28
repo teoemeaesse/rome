@@ -2,6 +2,7 @@
 
 #include "rm/reflection/external/primitives.hpp"
 #include "rm/reflection/external/string.hpp"
+#include "rm/reflection/reflect.hpp"
 
 // Automate the test for all simple types
 #define STRINGIFY(x) #x
@@ -27,32 +28,31 @@
 
 using namespace rome;
 
-struct SimpleStruct {
-    i32 integer;
-    f32 floating;
-    std::string name;
+namespace {
+    struct SimpleStruct {
+        i32 integer;
+        f32 floating;
+        std::string name;
 
-    RM_REFLECT;
-};
+        RM_REFLECT;
+    };
+
+    class SimpleClass {
+        public:
+        virtual ~SimpleClass() = default;
+
+        private:
+        byte data[16];
+
+        RM_REFLECT;
+    };
+}  // namespace
 RM_REFLECT_IMPL(SimpleStruct, "SimpleStruct");
-
-class SimpleClass {
-    public:
-    SimpleClass();
-    virtual ~SimpleClass();
-
-    private:
-    static i32 abc();
-
-    byte data[16];
-
-    RM_REFLECT;
-};
 RM_REFLECT_IMPL(SimpleClass, "SimpleClass");
 
 using namespace rome::core;
 
-TEST(TypeReflectionTest, StructHasCorrectReflection) {
+TEST(Reflect, Reflect_Struct_HasNameAndUUID) {
     // Obtain reflection info
     const Type& type = Reflect::reflect<SimpleStruct>();
 
@@ -63,7 +63,7 @@ TEST(TypeReflectionTest, StructHasCorrectReflection) {
     EXPECT_EQ(type.getUUID(), Type::getUUID<SimpleStruct>());
 }
 
-TEST(TypeReflectionTest, ClassHasCorrectReflection) {
+TEST(Reflect, Reflect_Class_HasNameAndUUID) {
     // Obtain reflection info
     const Type& type = Reflect::reflect<SimpleClass>();
 
@@ -74,7 +74,7 @@ TEST(TypeReflectionTest, ClassHasCorrectReflection) {
     EXPECT_EQ(type.getUUID(), Type::getUUID<SimpleClass>());
 }
 
-TEST(TypeReflectionTest, TypeQualifierStripping) {
+TEST(Reflect, Reflect_QualifiedType_StripsQualifiers) {
     // Obtain reflection info for various different types and check that the qualifiers are stripped
     TypeInfo& simpleType = Reflect::reflect<rome::u8>();
 
@@ -103,7 +103,7 @@ TEST(TypeReflectionTest, TypeQualifierStripping) {
     EXPECT_EQ(simpleType.getType(), complexType10.getType());
 }
 
-TEST(TypeReflectionTest, TypeInfoHasCorrectMetadata) {
+TEST(TypeInfo, Getters_QualifiedType_ReportQualifiers) {
     // Basic type has no special qualifiers
     TypeInfo& type1 = Reflect::reflect<rome::u8>();
 
@@ -138,7 +138,7 @@ TEST(TypeReflectionTest, TypeInfoHasCorrectMetadata) {
     EXPECT_TRUE(type3.isLValueReferenceType());
 }
 
-TEST(TypeReflectionTest, PrimitivesHaveCorrectReflection) {
+TEST(Reflect, Reflect_Primitives_HaveNameAndUUID) {
     TEST_ALL_REFLECTIONS(rome::u8);
     TEST_ALL_REFLECTIONS(rome::u16);
     TEST_ALL_REFLECTIONS(rome::u32);
@@ -151,4 +151,4 @@ TEST(TypeReflectionTest, PrimitivesHaveCorrectReflection) {
     TEST_ALL_REFLECTIONS(rome::f64);
 }
 
-TEST(ReflectionTest, StringHasCorrectReflection) { TEST_ALL_REFLECTIONS(std::string); }
+TEST(Reflect, Reflect_String_HasNameAndUUID) { TEST_ALL_REFLECTIONS(std::string); }

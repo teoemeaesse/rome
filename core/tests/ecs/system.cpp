@@ -1,41 +1,16 @@
 #include <gtest/gtest.h>
 
-#include "rm/ecs/component/registry.hpp"
-#include "rm/ecs/entity/registry.hpp"
-#include "rm/ecs/event/registry.hpp"
+#include "ecs/support.hpp"
 #include "rm/ecs/system/descriptor.hpp"
 #include "rm/ecs/system/registry.hpp"
-#include "rm/ecs/world.hpp"
-#include "rm/reflection/traits/field.hpp"
 
 using namespace rome;
 using namespace rome::core;
 
-struct Position {
-    f32 x, y;
+using SystemBuilderTest = WorldTest;
+using SystemRegistryTest = WorldTest;
 
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(Position, "Position", Fields().with<&Position::x>("x").with<&Position::y>("y"));
-
-struct Velocity {
-    f32 dx, dy;
-
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(Velocity, "Velocity", Fields().with<&Velocity::dx>("dx").with<&Velocity::dy>("dy"));
-
-static World makeWorld(System::Registry& systems, Component::Registry& components, Entity::Registry& entities, Event::Registry& events) {
-    return World{systems, components, entities, events};
-}
-
-TEST(SystemBuilder, Build_WithMasks_OK) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeWorld(systems, components, entities, events);
-
+TEST_F(SystemBuilderTest, Build_WithMasks_OK) {
     EXPECT_TRUE(events.submit("Emitted"));
     EXPECT_TRUE(events.submit("Listened"));
     Event::ID emitted = events.getID("Emitted");
@@ -59,13 +34,7 @@ TEST(SystemBuilder, Build_WithMasks_OK) {
     EXPECT_TRUE(descriptor.active);
 }
 
-TEST(SystemRegistry, Submit_ValidDescriptor_OK) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeWorld(systems, components, entities, events);
-
+TEST_F(SystemRegistryTest, Submit_ValidDescriptor_OK) {
     EXPECT_TRUE(systems.submit(System::Builder("movement", world).writes<Position>().build([](System::Context&) {})));
     System::ID id = systems.getID("movement");
 
@@ -75,25 +44,13 @@ TEST(SystemRegistry, Submit_ValidDescriptor_OK) {
     EXPECT_TRUE(systems.getGroup(id).isEmpty());
 }
 
-TEST(SystemRegistry, Submit_DuplicateName_ReturnsFalse) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeWorld(systems, components, entities, events);
-
+TEST_F(SystemRegistryTest, Submit_DuplicateName_ReturnsFalse) {
     EXPECT_TRUE(systems.submit(System::Builder("movement", world).writes<Position>().build([](System::Context&) {})));
 
     EXPECT_FALSE(systems.submit(System::Builder("movement", world).writes<Velocity>().build([](System::Context&) {})));
 }
 
-TEST(SystemRegistry, Revoke_InBounds_RevokesSystem) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeWorld(systems, components, entities, events);
-
+TEST_F(SystemRegistryTest, Revoke_InBounds_RevokesSystem) {
     EXPECT_TRUE(systems.submit(System::Builder("movement", world).writes<Position>().build([](System::Context&) {})));
     System::ID id = systems.getID("movement");
 
@@ -104,21 +61,17 @@ TEST(SystemRegistry, Revoke_InBounds_RevokesSystem) {
     EXPECT_THROW(systems.getGroup(id), Exception);
 }
 
-TEST(SystemRegistry, Revoke_MissingID_ReturnsFalse) {
-    System::Registry systems;
-
+TEST_F(SystemRegistryTest, Revoke_MissingID_ReturnsFalse) {
     EXPECT_FALSE(systems.revoke(System::INVALID_ID));
     EXPECT_FALSE(systems.revoke(42));
 }
 
-TEST(SystemRegistry, UpdateEntity_FullMatch_TracksEntity) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeWorld(systems, components, entities, events);
-
-    EXPECT_TRUE(systems.submit(System::Builder("movement", world).reads<Velocity>().writes<Position>().requireFull().build([](System::Context&) {})));
+TEST_F(SystemRegistryTest, UpdateEntity_FullMatch_TracksEntity) {
+    EXPECT_TRUE(systems.submit(System::Builder("movement", world)
+                                   .reads<Velocity>()
+                                   .writes<Position>()
+                                   .requireFull()
+                                   .build([](System::Context&) {})));
     System::ID id = systems.getID("movement");
     Entity entity = entities.create();
 
@@ -135,15 +88,12 @@ TEST(SystemRegistry, UpdateEntity_FullMatch_TracksEntity) {
     EXPECT_FALSE(systems.getGroup(id).contains(entity));
 }
 
-TEST(SystemRegistry, UpdateEntity_PartialMatch_TracksEntity) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeWorld(systems, components, entities, events);
-
-    EXPECT_TRUE(
-        systems.submit(System::Builder("movement", world).reads<Velocity>().writes<Position>().allowPartial().build([](System::Context&) {})));
+TEST_F(SystemRegistryTest, UpdateEntity_PartialMatch_TracksEntity) {
+    EXPECT_TRUE(systems.submit(System::Builder("movement", world)
+                                   .reads<Velocity>()
+                                   .writes<Position>()
+                                   .allowPartial()
+                                   .build([](System::Context&) {})));
     System::ID id = systems.getID("movement");
     Entity entity = entities.create();
 

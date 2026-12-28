@@ -17,7 +17,8 @@ static System::ID systemId = System::INVALID_ID;
 
 extern "C" RM_PLUGIN_API b8 rome_load_plugin(ECS& ecs) {
     ecs.submitComponent<PluginState>();
-    ecs.submitSystem(ecs.createSystem("test.plugin").writes<PluginState>().requireFull().build([](System::Context&) {}));
+    ecs.submitSystem(
+        ecs.createSystem("test.plugin").writes<PluginState>().requireFull().build([](System::Context&) {}));
     systemId = ecs.getSystemID("test.plugin");
     return true;
 }

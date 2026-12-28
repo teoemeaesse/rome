@@ -2,57 +2,39 @@
 
 #include <gtest/gtest.h>
 
-#include "rm/ecs/component/registry.hpp"
-#include "rm/ecs/entity/registry.hpp"
-#include "rm/ecs/event/registry.hpp"
+#include "ecs/support.hpp"
 #include "rm/ecs/system/descriptor.hpp"
-#include "rm/ecs/system/registry.hpp"
-#include "rm/ecs/world.hpp"
-#include "rm/reflection/traits/field.hpp"
 
 using namespace rome;
 using namespace rome::core;
 
-struct Position {
-    f32 x, y;
+namespace {
+    struct GroupA {
+        u32 value;
 
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(Position, "Position", Fields().with<&Position::x>("x").with<&Position::y>("y"));
+        RM_REFLECT;
+    };
 
-struct Velocity {
-    f32 dx, dy;
+    struct GroupB {
+        u32 value;
 
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(Velocity, "Velocity", Fields().with<&Velocity::dx>("dx").with<&Velocity::dy>("dy"));
+        RM_REFLECT;
+    };
 
-struct GroupA {
-    u32 value;
+    struct GroupC {
+        u32 value;
 
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(GroupA, "GroupA", Fields().with<&GroupA::value>("value"));
+        RM_REFLECT;
+    };
+}  // namespace
+RM_REFLECT_IMPL(GroupA, "GroupA", Fields().with<&Self::value>("value"));
+RM_REFLECT_IMPL(GroupB, "GroupB", Fields().with<&Self::value>("value"));
+RM_REFLECT_IMPL(GroupC, "GroupC", Fields().with<&Self::value>("value"));
 
-struct GroupB {
-    u32 value;
+using GroupTest = WorldTest;
 
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(GroupB, "GroupB", Fields().with<&GroupB::value>("value"));
-
-struct GroupC {
-    u32 value;
-
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(GroupC, "GroupC", Fields().with<&GroupC::value>("value"));
-
-static World makeGroupWorld(System::Registry& systems, Component::Registry& components, Entity::Registry& entities, Event::Registry& events) {
-    return World{systems, components, entities, events};
-}
-
-static void expectContains(const Group& group, std::initializer_list<Entity> present, std::initializer_list<Entity> absent) {
+static void expectContains(const Group& group, std::initializer_list<Entity> present,
+                           std::initializer_list<Entity> absent) {
     EXPECT_EQ(group.getSize(), present.size());
     for (const Entity entity : present) EXPECT_TRUE(group.contains(entity));
     for (const Entity entity : absent) EXPECT_FALSE(group.contains(entity));
@@ -63,15 +45,12 @@ static void addGroupComponent(Component::Registry& components, Entity entity, Ar
     ASSERT_NE(components.emplace<T>(entity, std::forward<Args>(args)...), nullptr);
 }
 
-TEST(Group, Constructors_FullOwning_OK) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeGroupWorld(systems, components, entities, events);
-
-    System::Descriptor descriptor =
-        System::Builder("movement", world).reads<Position>().writes<Velocity>().requireFull().build([](System::Context&) {});
+TEST_F(GroupTest, Constructors_FullOwning_OK) {
+    System::Descriptor descriptor = System::Builder("movement", world)
+                                        .reads<Position>()
+                                        .writes<Velocity>()
+                                        .requireFull()
+                                        .build([](System::Context&) {});
     Group group(descriptor);
 
     EXPECT_TRUE(group.owning.test(components.getID<Position>()));
@@ -80,28 +59,19 @@ TEST(Group, Constructors_FullOwning_OK) {
     EXPECT_TRUE(group.isEmpty());
 }
 
-TEST(Group, Constructors_Partial_OK) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeGroupWorld(systems, components, entities, events);
-
-    System::Descriptor descriptor =
-        System::Builder("movement", world).reads<Position>().writes<Velocity>().allowPartial().build([](System::Context&) {});
+TEST_F(GroupTest, Constructors_Partial_OK) {
+    System::Descriptor descriptor = System::Builder("movement", world)
+                                        .reads<Position>()
+                                        .writes<Velocity>()
+                                        .allowPartial()
+                                        .build([](System::Context&) {});
     Group group(descriptor);
 
     EXPECT_TRUE(group.owning.test(components.getID<Velocity>()));
     EXPECT_TRUE(group.partial.test(components.getID<Position>()));
 }
 
-TEST(Group, Constructors_NonOwning_OK) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeGroupWorld(systems, components, entities, events);
-
+TEST_F(GroupTest, Constructors_NonOwning_OK) {
     System::Descriptor descriptor =
         System::Builder("watch", world).reads<Position, Velocity>().allowPartial().build([](System::Context&) {});
     Group group(descriptor);
@@ -111,12 +81,7 @@ TEST(Group, Constructors_NonOwning_OK) {
     EXPECT_TRUE(group.partial.test(components.getID<Velocity>()));
 }
 
-TEST(Group, AddRemoveEntity_Always_OK) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeGroupWorld(systems, components, entities, events);
+TEST_F(GroupTest, AddRemoveEntity_Always_OK) {
     Group group(System::Builder("movement", world).writes<Position>().build([](System::Context&) {}));
     Entity entity = entities.create();
 
@@ -132,12 +97,7 @@ TEST(Group, AddRemoveEntity_Always_OK) {
     EXPECT_TRUE(group.isEmpty());
 }
 
-TEST(Group, RemoveEntity_Middle_KeepsMoved) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeGroupWorld(systems, components, entities, events);
+TEST_F(GroupTest, RemoveEntity_Middle_KeepsMoved) {
     Group group(System::Builder("movement", world).writes<Position>().build([](System::Context&) {}));
     Entity first = entities.create();
     Entity second = entities.create();
@@ -160,12 +120,7 @@ TEST(Group, RemoveEntity_Middle_KeepsMoved) {
     EXPECT_EQ(group.getSize(), 1);
 }
 
-TEST(Group, AddRemoveEntity_WithMatchingArchetype_OK) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeGroupWorld(systems, components, entities, events);
+TEST_F(GroupTest, AddRemoveEntity_WithMatchingArchetype_OK) {
     Group group(System::Builder("movement", world).writes<Position>().requireFull().build([](System::Context&) {}));
     Entity entity = entities.create();
     ASSERT_NE(components.emplace<Position>(entity, 1.0f, 2.0f), nullptr);
@@ -181,26 +136,18 @@ TEST(Group, AddRemoveEntity_WithMatchingArchetype_OK) {
     EXPECT_TRUE(group.isEmpty());
 }
 
-TEST(Group, ToString_WithRegisteredComponents_OK) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeGroupWorld(systems, components, entities, events);
-
-    Group group(System::Builder("movement", world).reads<Position>().writes<Velocity>().allowPartial().build([](System::Context&) {}));
+TEST_F(GroupTest, ToString_WithRegisteredComponents_OK) {
+    Group group(System::Builder("movement", world)
+                    .reads<Position>()
+                    .writes<Velocity>()
+                    .allowPartial()
+                    .build([](System::Context&) {}));
 
     EXPECT_NE(group.toString().find("+Velocity"), std::string::npos);
     EXPECT_NE(group.toString().find("~Position"), std::string::npos);
 }
 
-TEST(Group, MixedGroups_AllArchetypes_MatchExpected) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeGroupWorld(systems, components, entities, events);
-
+TEST_F(GroupTest, MixedGroups_AllArchetypes_MatchExpected) {
     Entity a = entities.create();
     addGroupComponent<GroupA>(components, a, 1);
 
@@ -227,10 +174,14 @@ TEST(Group, MixedGroups_AllArchetypes_MatchExpected) {
     addGroupComponent<GroupB>(components, abc, 11);
     addGroupComponent<GroupC>(components, abc, 12);
 
-    EXPECT_TRUE(systems.submit(System::Builder("fullAB", world).reads<GroupA>().writes<GroupB>().requireFull().build([](System::Context&) {})));
-    EXPECT_TRUE(
-        systems.submit(System::Builder("partialAC", world).reads<GroupC>().writes<GroupA>().allowPartial().build([](System::Context&) {})));
-    EXPECT_TRUE(systems.submit(System::Builder("nonOwningBC", world).reads<GroupB, GroupC>().allowPartial().build([](System::Context&) {})));
+    EXPECT_TRUE(systems.submit(
+        System::Builder("fullAB", world).reads<GroupA>().writes<GroupB>().requireFull().build([](System::Context&) {
+        })));
+    EXPECT_TRUE(systems.submit(
+        System::Builder("partialAC", world).reads<GroupC>().writes<GroupA>().allowPartial().build([](System::Context&) {
+        })));
+    EXPECT_TRUE(systems.submit(
+        System::Builder("nonOwningBC", world).reads<GroupB, GroupC>().allowPartial().build([](System::Context&) {})));
     System::ID fullAB = systems.getID("fullAB");
     System::ID partialAC = systems.getID("partialAC");
     System::ID nonOwningBC = systems.getID("nonOwningBC");
@@ -240,17 +191,15 @@ TEST(Group, MixedGroups_AllArchetypes_MatchExpected) {
     expectContains(systems.getGroup(nonOwningBC), {bc, abc}, {a, b, c, ab, ac});
 }
 
-TEST(Group, MixedGroups_ComponentChanges_UpdateExpected) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world = makeGroupWorld(systems, components, entities, events);
-
-    EXPECT_TRUE(systems.submit(System::Builder("fullAB", world).reads<GroupA>().writes<GroupB>().requireFull().build([](System::Context&) {})));
-    EXPECT_TRUE(
-        systems.submit(System::Builder("partialAC", world).reads<GroupC>().writes<GroupA>().allowPartial().build([](System::Context&) {})));
-    EXPECT_TRUE(systems.submit(System::Builder("nonOwningBC", world).reads<GroupB, GroupC>().allowPartial().build([](System::Context&) {})));
+TEST_F(GroupTest, MixedGroups_ComponentChanges_UpdateExpected) {
+    EXPECT_TRUE(systems.submit(
+        System::Builder("fullAB", world).reads<GroupA>().writes<GroupB>().requireFull().build([](System::Context&) {
+        })));
+    EXPECT_TRUE(systems.submit(
+        System::Builder("partialAC", world).reads<GroupC>().writes<GroupA>().allowPartial().build([](System::Context&) {
+        })));
+    EXPECT_TRUE(systems.submit(
+        System::Builder("nonOwningBC", world).reads<GroupB, GroupC>().allowPartial().build([](System::Context&) {})));
     System::ID fullAB = systems.getID("fullAB");
     System::ID partialAC = systems.getID("partialAC");
     System::ID nonOwningBC = systems.getID("nonOwningBC");

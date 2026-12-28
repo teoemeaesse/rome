@@ -13,13 +13,17 @@ class MetricsTest : public ::testing::Test {
 #ifndef RM_METRICS
         GTEST_SKIP() << "Metrics tests disabled because core was built without RM_METRICS";
 #endif
+        if (metrics.isRegistered()) metrics.unregisterThread();
     }
+
+    void TearDown() override {
+        if (metrics.isRegistered()) metrics.unregisterThread();
+    }
+
+    Metrics& metrics = Metrics::getInstance();
 };
 
 TEST_F(MetricsTest, RegisterThread_CurrentThread_OK) {
-    Metrics& metrics = Metrics::getInstance();
-    if (metrics.isRegistered()) metrics.unregisterThread();
-
     metrics.registerThread("MetricsTest");
 
     EXPECT_TRUE(metrics.isRegistered());
@@ -31,8 +35,6 @@ TEST_F(MetricsTest, RegisterThread_CurrentThread_OK) {
 }
 
 TEST_F(MetricsTest, RegisterAllocation_WhenRegistered_TracksCounters) {
-    Metrics& metrics = Metrics::getInstance();
-    if (metrics.isRegistered()) metrics.unregisterThread();
     metrics.registerThread("MetricsAllocationTest");
 
     int value = 0;
@@ -51,14 +53,9 @@ TEST_F(MetricsTest, RegisterAllocation_WhenRegistered_TracksCounters) {
     EXPECT_EQ(metrics.getTotalBytes(), 16);
     EXPECT_EQ(metrics.getTotalAllocations(), 1);
     EXPECT_EQ(metrics.getMissingDeallocations(), 0);
-
-    metrics.unregisterThread();
 }
 
-TEST_F(MetricsTest, Getters_WhenUnregistered_NoThrow) {
-    Metrics& metrics = Metrics::getInstance();
-    if (metrics.isRegistered()) metrics.unregisterThread();
-
+TEST_F(MetricsTest, Getters_WhenUnregistered_Throw) {
     EXPECT_THROW(metrics.getCurrentBytes(), Exception);
     EXPECT_THROW(metrics.getThreadAlias(), Exception);
     EXPECT_THROW(metrics.isMemoryTracking(), Exception);

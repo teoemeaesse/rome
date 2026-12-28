@@ -1,3 +1,8 @@
 Diagnostics:
   Includes:
     IgnoreHeader: [rm/reflection/external/.*]
+---
+If:
+  PathMatch: core/tests/.*
+CompileFlags:
+  CompilationDatabase: core/build/tests

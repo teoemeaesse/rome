@@ -5,22 +5,25 @@
 using namespace rome;
 using namespace rome::core;
 
-class StrategyProbe final : public ApplicationStrategy {
-    public:
-    StrategyProbe() : ApplicationStrategy([this](f64 dt) { observedTick = dt; }, [this](f64 dt) { observedRender = dt; }) {}
+namespace {
+    class StrategyProbe final : public ApplicationStrategy {
+        public:
+        StrategyProbe()
+            : ApplicationStrategy([this](f64 dt) { observedTick = dt; }, [this](f64 dt) { observedRender = dt; }) {}
 
-    void run(f64 tickRate, f64 renderRate) override {
-        runs++;
-        tick(1.0);
-        render(2.0);
-    }
+        void run(f64 tickRate, f64 renderRate) override {
+            runs++;
+            tick(1.0);
+            render(2.0);
+        }
 
-    void finish() { status = Status::Done; }
+        void finish() { status = Status::Done; }
 
-    u32 runs = 0;
-    f64 observedTick = 0.0;
-    f64 observedRender = 0.0;
-};
+        u32 runs = 0;
+        f64 observedTick = 0.0;
+        f64 observedRender = 0.0;
+    };
+}  // namespace
 
 TEST(ApplicationStrategy, Start_WhenDone_RunsLoop) {
     StrategyProbe strategy;

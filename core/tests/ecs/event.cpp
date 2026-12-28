@@ -1,29 +1,22 @@
 #include <gtest/gtest.h>
 
-#include "rm/ecs/component/registry.hpp"
-#include "rm/ecs/entity/registry.hpp"
+#include "ecs/support.hpp"
 #include "rm/ecs/event/bus.hpp"
 #include "rm/ecs/event/registry.hpp"
-#include "rm/ecs/system/registry.hpp"
-#include "rm/ecs/world.hpp"
-#include "rm/reflection/traits/field.hpp"
 
 using namespace rome;
 using namespace rome::core;
 
-struct TestEvent {
-    i32 value;
+namespace {
+    struct TestEvent {
+        i32 value;
 
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(TestEvent, "TestEvent", Fields().with<&TestEvent::value>("value"));
+        RM_REFLECT;
+    };
+}  // namespace
+RM_REFLECT_IMPL(TestEvent, "TestEvent", Fields().with<&Self::value>("value"));
 
-struct OtherTestEvent {
-    i32 value;
-
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(OtherTestEvent, "OtherTestEvent", Fields().with<&OtherTestEvent::value>("value"));
+using EventBusTest = WorldTest;
 
 TEST(EventRegistry, Submit_DuplicateEvent_OK) {
     Event::Registry registry;
@@ -92,12 +85,7 @@ TEST(EventStorage, PushSwapRead_Always_OK) {
     EXPECT_EQ(storage.read()[0].value, 2);
 }
 
-TEST(EventBus, Queue_Always_OK) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world{systems, components, entities, events};
+TEST_F(EventBusTest, Queue_Always_OK) {
     events.submit(Reflect::getName<TestEvent>());
     Event::Bus bus(world);
 
@@ -112,12 +100,7 @@ TEST(EventBus, Queue_Always_OK) {
     EXPECT_EQ(bus.queue<TestEvent>().read()[0].value, 42);
 }
 
-TEST(EventBus, Submit_Duplicate_Throws) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world{systems, components, entities, events};
+TEST_F(EventBusTest, Submit_Duplicate_Throws) {
     events.submit(Reflect::getName<TestEvent>());
     Event::Bus bus(world);
 
@@ -126,12 +109,7 @@ TEST(EventBus, Submit_Duplicate_Throws) {
     EXPECT_THROW(bus.enter<TestEvent>(), Exception);
 }
 
-TEST(EventBus, Queue_MissingQueue_Throws) {
-    System::Registry systems;
-    Component::Registry components;
-    Entity::Registry entities;
-    Event::Registry events;
-    World world{systems, components, entities, events};
+TEST_F(EventBusTest, Queue_MissingQueue_Throws) {
     events.submit(Reflect::getName<TestEvent>());
     Event::Bus bus(world);
 

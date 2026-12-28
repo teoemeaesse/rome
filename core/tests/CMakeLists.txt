@@ -7,28 +7,40 @@ FetchContent_MakeAvailable(googletest)
 
 add_compile_definitions(RM_ASSERTS_ON RM_DEBUG_ON)
 
-foreach(fixture test_plugin dependency_plugin dependent_plugin)
-    add_library(core_${fixture} SHARED plugin/${fixture}.cpp)
-    target_link_libraries(core_${fixture} PRIVATE core)
-endforeach()
-
-target_compile_definitions(
-    core_dependent_plugin
-    PRIVATE
-        RM_TEST_DEPENDENCY_PLUGIN_FILE="$<TARGET_FILE_NAME:core_dependency_plugin>"
-)
-
 file(GLOB_RECURSE TEST_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
-list(FILTER TEST_SOURCES EXCLUDE REGEX "_plugin\\.cpp$")
+list(FILTER TEST_SOURCES EXCLUDE REGEX "/plugin/fixtures/")
+
+set(TEST_PLUGIN_DIR ${CMAKE_CURRENT_BINARY_DIR}/plugins)
 
 add_executable(core_tests ${TEST_SOURCES})
-add_dependencies(core_tests core_test_plugin core_dependency_plugin
-                 core_dependent_plugin)
 target_link_libraries(core_tests PRIVATE core gtest_main)
+target_include_directories(core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+# Builds fixtures/<name>.cpp into its own folder of a test plugin directory
+function(add_test_plugin directory name)
+    set(target test_plugin_${directory}_${name})
+    set(folder ${TEST_PLUGIN_DIR}/${directory}/${name})
+
+    add_library(${target} SHARED plugin/fixtures/${name}.cpp)
+    target_link_libraries(${target} PRIVATE core)
+    set_target_properties(
+        ${target}
+        PROPERTIES PREFIX ""
+                   OUTPUT_NAME ${name}
+                   LIBRARY_OUTPUT_DIRECTORY ${folder})
+    configure_file(plugin/fixtures/plugin.json.in ${folder}/plugin.json @ONLY)
+    add_dependencies(core_tests ${target})
+endfunction()
+
+add_test_plugin(basic standalone)
+add_test_plugin(basic dependency)
+add_test_plugin(basic dependent)
+
 target_compile_definitions(
     core_tests
-    PRIVATE RM_TEST_PLUGIN_PATH="$<TARGET_FILE:core_test_plugin>"
-            RM_TEST_DEPENDENT_PLUGIN_PATH="$<TARGET_FILE:core_dependent_plugin>")
+    PRIVATE RM_TEST_PLUGIN_DIR="${TEST_PLUGIN_DIR}"
+            RM_TEST_PLUGIN_FILE="$<TARGET_FILE:test_plugin_basic_standalone>")
+
 include(GoogleTest)
 gtest_discover_tests(core_tests DISCOVERY_MODE PRE_TEST)
 

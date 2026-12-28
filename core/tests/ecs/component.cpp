@@ -1,45 +1,48 @@
 #include <gtest/gtest.h>
 
+#include "ecs/support.hpp"
 #include "rm/ecs/component/registry.hpp"
-#include "rm/ecs/entity/entity.hpp"
-#include "rm/ecs/entity/registry.hpp"
-#include "rm/reflection/traits/field.hpp"
 
 using namespace rome;
 using namespace rome::core;
 
-// A simple test‐only component: must be reflectable and copy‐constructible
-struct Position {
-    f32 x, y;
+namespace {
+    class ComponentTest : public ::testing::Test {
+        protected:
+        Entity::Registry entities;
+        const Entity e1 = entities.create();
+        const Entity e2 = entities.create();
+    };
+}  // namespace
 
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(Position, "Position", Fields().with<&Position::x>("x").with<&Position::y>("y"));
+using ComponentPoolTest = ComponentTest;
+using ComponentRegistryTest = ComponentTest;
 
-struct Velocity {
-    f32 dx, dy;
-
-    RM_REFLECT;
-};
-RM_REFLECT_IMPL(Velocity, "Velocity", Fields().with<&Velocity::dx>("dx").with<&Velocity::dy>("dy"));
-
-Entity::Registry er;
-Entity e1 = er.create(), e2 = er.create();
-
-TEST(ComponentPool, Constructors_DefaultMove_OK) {
+TEST_F(ComponentPoolTest, Constructors_DefaultMove_OK) {
     Component::Pool<Position> pool;
+    pool.emplace(e1, 1.0f, 2.0f);
+
     Component::Pool<Position> moved(std::move(pool));
+
+    ASSERT_NE(moved.get(e1), nullptr);
+    EXPECT_FLOAT_EQ(moved.get(e1)->x, 1.0f);
 }
 
-TEST(ComponentPool, Assignment_DefaultMove_OK) {
+TEST_F(ComponentPoolTest, Assignment_DefaultMove_OK) {
     Component::Pool<Position> pool;
-    Component::Pool<Position> moved = Component::Pool<Position>(std::move(pool));
+    pool.emplace(e1, 1.0f, 2.0f);
+    Component::Pool<Position> target;
+    target.emplace(e2, 3.0f, 4.0f);
+
+    target = std::move(pool);
+
+    ASSERT_NE(target.get(e1), nullptr);
+    EXPECT_FLOAT_EQ(target.get(e1)->x, 1.0f);
+    EXPECT_EQ(target.get(e2), nullptr);
 }
 
-TEST(ComponentPool, Get_InBounds_ReturnsComponent) {
+TEST_F(ComponentPoolTest, Get_InBounds_ReturnsComponent) {
     Component::Pool<Position> pool;
-    e1 = er.create();
-    e2 = er.create();
     pool.emplace(e1, 1.0f, -2.0f);
     pool.emplace(e2, 3.0f, 1.0f);
 
@@ -51,20 +54,16 @@ TEST(ComponentPool, Get_InBounds_ReturnsComponent) {
     EXPECT_FLOAT_EQ(pos1->y, 1.0f);
 }
 
-TEST(ComponentPool, Get_OutOfBounds_ReturnsNullptr) {
+TEST_F(ComponentPoolTest, Get_OutOfBounds_ReturnsNullptr) {
     Component::Pool<Position> pool;
-    e1 = er.create();
-    e2 = er.create();
     pool.emplace(e1, 1.0f, -2.0f);
 
     const Position* pos = pool.get(e2);
     EXPECT_EQ(pos, nullptr);
 }
 
-TEST(ComponentPool, Insert_Always_OK) {
+TEST_F(ComponentPoolTest, Insert_Always_OK) {
     Component::Pool<Position> pool;
-    e1 = er.create();
-    e2 = er.create();
 
     pool.insert(e1, Position(1.0f, -1.0f));
     Position* pos0 = pool.get(e1);
@@ -83,10 +82,8 @@ TEST(ComponentPool, Insert_Always_OK) {
     EXPECT_FLOAT_EQ(pos0->y, -1.0f);
 }
 
-TEST(ComponentPool, Emplace_Always_OK) {
+TEST_F(ComponentPoolTest, Emplace_Always_OK) {
     Component::Pool<Position> pool;
-    e1 = er.create();
-    e2 = er.create();
 
     pool.emplace(e1, 1.0f, -1.0f);
     Position* pos0 = pool.get(e1);
@@ -105,9 +102,8 @@ TEST(ComponentPool, Emplace_Always_OK) {
     EXPECT_FLOAT_EQ(pos0->y, -1.0f);
 }
 
-TEST(ComponentPool, Remove_Always_OK) {
+TEST_F(ComponentPoolTest, Remove_Always_OK) {
     Component::Pool<Position> pool;
-    e1 = er.create();
 
     EXPECT_FALSE(pool.contains(e1));
     pool.remove(e1);
@@ -128,9 +124,8 @@ TEST(ComponentPool, Remove_Always_OK) {
     pool.remove(e1);
 }
 
-TEST(ComponentPool, GetData_Always_OK) {
+TEST_F(ComponentPoolTest, GetData_Always_OK) {
     Component::Pool<Position> pool;
-    e1 = er.create();
 
     pool.emplace(e1, 1.0f, 127.0f);
 
@@ -142,25 +137,25 @@ TEST(ComponentPool, GetData_Always_OK) {
 
     pos->x = -5.0f;
     const Position* updatedPos = pool.get(e1);
-    EXPECT_FLOAT_EQ(pos->x, -5.0f);
-    EXPECT_FLOAT_EQ(pos->y, 127.0f);
+    EXPECT_FLOAT_EQ(updatedPos->x, -5.0f);
+    EXPECT_FLOAT_EQ(updatedPos->y, 127.0f);
 }
 
-TEST(ComponentPool, Iterator_Always_OK) {
+TEST_F(ComponentPoolTest, Iterator_Always_OK) {
     Component::Pool<Position> pool;
 
     for (i32 i = 0; i < 150; i++) {
-        e1 = er.create();
-        pool.emplace(e1, (f32)i, 0);
+        pool.emplace(entities.create(), (f32)i, 0);
     }
 
     i32 i = 0;
     for (Position p : pool) {
         EXPECT_FLOAT_EQ(p.x, (f32)i++);
     }
+    EXPECT_EQ(i, 150);
 }
 
-TEST(ComponentRegistry, Submit_DuplicateComponent_OK) {
+TEST_F(ComponentRegistryTest, Submit_DuplicateComponent_OK) {
     Component::Registry registry;
 
     EXPECT_TRUE(registry.submit<Position>());
@@ -173,7 +168,7 @@ TEST(ComponentRegistry, Submit_DuplicateComponent_OK) {
     EXPECT_EQ(registry.getSize(), 1);
 }
 
-TEST(ComponentRegistry, Submit_DifferentComponents_DifferentIDs) {
+TEST_F(ComponentRegistryTest, Submit_DifferentComponents_DifferentIDs) {
     Component::Registry registry;
 
     EXPECT_TRUE(registry.submit<Position>());
@@ -187,7 +182,7 @@ TEST(ComponentRegistry, Submit_DifferentComponents_DifferentIDs) {
     EXPECT_EQ(registry.getSize(), 2);
 }
 
-TEST(ComponentRegistry, Check_SubmittedComponent_OK) {
+TEST_F(ComponentRegistryTest, Check_SubmittedComponent_OK) {
     Component::Registry registry;
 
     EXPECT_FALSE(registry.check<Position>());
@@ -199,7 +194,7 @@ TEST(ComponentRegistry, Check_SubmittedComponent_OK) {
     EXPECT_EQ(registry.getID<Position>(), Component::INVALID_ID);
 }
 
-TEST(ComponentRegistry, GetName_InBounds_OK) {
+TEST_F(ComponentRegistryTest, GetName_InBounds_OK) {
     Component::Registry registry;
 
     EXPECT_TRUE(registry.submit<Position>());
@@ -208,7 +203,7 @@ TEST(ComponentRegistry, GetName_InBounds_OK) {
     EXPECT_EQ(registry.getName(id), "Position");
 }
 
-TEST(ComponentRegistry, GetName_OutOfBounds_Empty) {
+TEST_F(ComponentRegistryTest, GetName_OutOfBounds_Empty) {
     Component::Registry registry;
 
     Component::ID id = Component::INVALID_ID;
@@ -216,7 +211,7 @@ TEST(ComponentRegistry, GetName_OutOfBounds_Empty) {
     EXPECT_TRUE(registry.getName(id).empty());
 }
 
-TEST(ComponentRegistry, GetPool_InBounds_OK) {
+TEST_F(ComponentRegistryTest, GetPool_InBounds_OK) {
     Component::Registry registry;
 
     EXPECT_TRUE(registry.submit<Position>());
@@ -224,16 +219,14 @@ TEST(ComponentRegistry, GetPool_InBounds_OK) {
     EXPECT_NE(registry.getPool<Position>(), nullptr);
 }
 
-TEST(ComponentRegistry, GetPool_OutOfBounds_ReturnsNullptr) {
+TEST_F(ComponentRegistryTest, GetPool_OutOfBounds_ReturnsNullptr) {
     Component::Registry registry;
 
     EXPECT_EQ(registry.getPool<Position>(), nullptr);
 }
 
-TEST(ComponentRegistry, Insert_Always_OK) {
+TEST_F(ComponentRegistryTest, Insert_Always_OK) {
     Component::Registry registry;
-    e1 = er.create();
-    e2 = er.create();
 
     ASSERT_TRUE(registry.submit<Position>());
 
@@ -250,10 +243,8 @@ TEST(ComponentRegistry, Insert_Always_OK) {
     EXPECT_EQ(registry.get<Position>(e2), nullptr);
 }
 
-TEST(ComponentRegistry, Emplace_Always_OK) {
+TEST_F(ComponentRegistryTest, Emplace_Always_OK) {
     Component::Registry registry;
-    e1 = er.create();
-    e2 = er.create();
 
     ASSERT_TRUE(registry.submit<Position>());
 
@@ -270,10 +261,8 @@ TEST(ComponentRegistry, Emplace_Always_OK) {
     EXPECT_EQ(registry.get<Position>(e2), nullptr);
 }
 
-TEST(ComponentRegistry, Get_Always_OK) {
+TEST_F(ComponentRegistryTest, Get_Always_OK) {
     Component::Registry registry;
-    e1 = er.create();
-    e2 = er.create();
 
     const Position* p = registry.emplace<Position>(e1, 1.0f, 2.0f);
     EXPECT_NE(p, nullptr);
@@ -283,10 +272,8 @@ TEST(ComponentRegistry, Get_Always_OK) {
     EXPECT_EQ(registry.get<Position>(e2), nullptr);
 }
 
-TEST(ComponentRegistry, Has_Always_OK) {
+TEST_F(ComponentRegistryTest, Has_Always_OK) {
     Component::Registry registry;
-    e1 = er.create();
-    e2 = er.create();
 
     const Position* p = registry.emplace<Position>(e1, 5.0f, 6.0f);
     EXPECT_NE(p, nullptr);
@@ -295,9 +282,8 @@ TEST(ComponentRegistry, Has_Always_OK) {
     EXPECT_FALSE(registry.has<Position>(e2));
 }
 
-TEST(ComponentRegistry, Remove_Always_OK) {
+TEST_F(ComponentRegistryTest, Remove_Always_OK) {
     Component::Registry registry;
-    e1 = er.create();
 
     EXPECT_FALSE(registry.has<Position>(e1));
     registry.remove<Position>(e1);
@@ -318,7 +304,7 @@ TEST(ComponentRegistry, Remove_Always_OK) {
     registry.remove<Position>(e1);
 }
 
-TEST(ComponentRegistry, GetSize_Always_OK) {
+TEST_F(ComponentRegistryTest, GetSize_Always_OK) {
     Component::Registry registry;
 
     EXPECT_EQ(registry.getSize(), 0);
@@ -333,9 +319,8 @@ TEST(ComponentRegistry, GetSize_Always_OK) {
     EXPECT_EQ(registry.getSize(), 2);
 }
 
-TEST(ComponentRegistry, Revoke_InBounds_RemovesStorageAndArchetypes) {
+TEST_F(ComponentRegistryTest, Revoke_InBounds_RemovesStorageAndArchetypes) {
     Component::Registry registry;
-    e1 = er.create();
 
     EXPECT_TRUE(registry.submit<Position>());
     const Component::ID id = registry.getID<Position>();
@@ -350,7 +335,7 @@ TEST(ComponentRegistry, Revoke_InBounds_RemovesStorageAndArchetypes) {
     EXPECT_FALSE(registry.has<Position>(e1));
 }
 
-TEST(ComponentRegistry, Revoke_Missing_ReturnsFalse) {
+TEST_F(ComponentRegistryTest, Revoke_Missing_ReturnsFalse) {
     Component::Registry registry;
 
     EXPECT_FALSE(registry.revoke<Position>());
