@@ -35,6 +35,12 @@ endfunction()
 add_test_plugin(basic standalone)
 add_test_plugin(basic dependency)
 add_test_plugin(basic dependent)
+add_test_plugin(cycle ping)
+add_test_plugin(cycle pong)
+add_test_plugin(failing hookless)
+add_test_plugin(failing refusing)
+add_test_plugin(failing throwing_load)
+add_test_plugin(failing throwing_unload)
 
 target_compile_definitions(
     core_tests

@@ -33,7 +33,8 @@ namespace rome::core {
 
         b8 JsonReader::read(u64& value) {
             const nlohmann::json& node = *path.back();
-            if (!node.is_number_unsigned()) return false;
+            if (!node.is_number_integer()) return false;
+            if (!node.is_number_unsigned() && node.get<i64>() < 0) return false;
             value = node.get<u64>();
             return true;
         }

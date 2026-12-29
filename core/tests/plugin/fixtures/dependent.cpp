@@ -32,5 +32,6 @@ extern "C" RM_PLUGIN_API void rome_unload_plugin(ECS& ecs) {
     if (ecs.revokeSystem(dependentSystemId)) dependentSystemId = System::INVALID_ID;
     ecs.revokeComponent<DependentPluginState>();
 
+    if (ecs.checkPlugin("dependency")) ecs.revokeComponent("HostPluginState");
     if (ecs.unloadPlugin(dependencyPluginId)) dependencyPluginId = Plugin::INVALID_ID;
 }
