@@ -25,5 +25,5 @@ Add ```--sanitize``` to any debug build to use AddressSanitizer and UndefinedBeh
 
 ## Engine structure
 **rome** is divided into two main parts:
-- [**core**](https://github.com/teoemeaesse/rome/tree/main/core) - Core engine static library, handles everything from memory metrics to the ECS.
+- [**core**](https://github.com/teoemeaesse/rome/tree/main/core) - Core engine shared library, handles everything from memory metrics to the ECS.
 - [**engine**](https://github.com/teoemeaesse/rome/tree/main/engine) - **rome** standard plugins that constitute the bulk of the engine - graphics, user input, audio etc.
