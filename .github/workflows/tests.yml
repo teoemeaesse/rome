@@ -21,11 +21,8 @@ jobs:
         with:
           submodules: true
 
-      - name: Build SDL
-        if: runner.os == 'macOS'
-        run: |
-          cmake -S core/lib/SDL -B core/lib/SDL/build -DCMAKE_BUILD_TYPE=Release -DSDL_STATIC=ON -DSDL_SHARED=OFF
-          cmake --build core/lib/SDL/build --parallel
+      - name: Set up
+        run: ./configure.sh
 
       - name: Run the tests
         run: ./build.sh --tests ${{ matrix.flags }}

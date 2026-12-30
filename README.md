@@ -9,14 +9,8 @@ To compile and run you need the following:
 - **CMake 3.14**
 - **Clang** or **GCC**
 
-You will also need the following dependencies on Linux to build SDL:
-```
-libx11-dev libxrandr-dev
-```
-
-
 ## Installation 
-Before anything else, run the setup script. This will get and install all the necessary dependencies.
+Before anything else, run the setup script. This will download and build all the necessary dependencies.
 ```
 ./configure.sh
 ```
