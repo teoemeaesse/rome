@@ -1,0 +1,31 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.os }} ${{ matrix.flags }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+        flags: ["", "--sanitize"]
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Build SDL
+        if: runner.os == 'macOS'
+        run: |
+          cmake -S core/lib/SDL -B core/lib/SDL/build -DCMAKE_BUILD_TYPE=Release -DSDL_STATIC=ON -DSDL_SHARED=OFF
+          cmake --build core/lib/SDL/build --parallel
+
+      - name: Run the tests
+        run: ./build.sh --tests ${{ matrix.flags }}
