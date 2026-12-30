@@ -8,6 +8,7 @@ option(BUILD_SHARED_CORE "Build core as a shared library" ON)
 option(ENABLE_METRICS "Define RM_METRICS" ON)
 option(ENABLE_SANITIZERS
        "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(ENABLE_COVERAGE "Record which lines run, for llvm-cov" OFF)
 
 if(ENABLE_SANITIZERS)
     if(CMAKE_BUILD_TYPE STREQUAL "Release")
@@ -18,6 +19,10 @@ if(ENABLE_SANITIZERS)
     set(SANITIZER_FLAGS -fsanitize=address,undefined)
     set(SANITIZER_COMPILE_FLAGS ${SANITIZER_FLAGS} -fno-sanitize-recover=all
                                 -fno-omit-frame-pointer)
+endif()
+
+if(ENABLE_COVERAGE AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "ENABLE_COVERAGE needs Clang.")
 endif()
 
 file(GLOB_RECURSE CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
@@ -46,6 +51,11 @@ endif()
 if(ENABLE_SANITIZERS)
     target_compile_options(core PUBLIC ${SANITIZER_COMPILE_FLAGS})
     target_link_options(core PUBLIC ${SANITIZER_FLAGS})
+endif()
+if(ENABLE_COVERAGE)
+    target_compile_options(core PUBLIC -fprofile-instr-generate
+                                       -fcoverage-mapping)
+    target_link_options(core PUBLIC -fprofile-instr-generate)
 endif()
 
 target_include_directories(

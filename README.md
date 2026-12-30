@@ -19,7 +19,7 @@ Before anything else, run the setup script. This will download and build all the
 ```
 ./build.sh
 ```
-To build and run the tests, run the script with the ```-t``` flag. Add ```--filter <regex>``` to run only the tests whose names match.
+To build and run the tests, run the script with the ```-t``` flag. Add ```--filter <regex>``` to run only the tests whose names match, or ```--coverage``` to see which lines of core they cover (needs Clang).
 
 Add ```--sanitize``` to any debug build to use AddressSanitizer and UndefinedBehaviorSanitizer. This turns metrics off.
 

@@ -21,6 +21,7 @@ usage() {
     echo "  --release, -f    Build in release mode with optimizations."
     echo "  --tests, -t      Build and run the core tests."
     echo "  --filter <regex> Run only the tests that match (implies --tests)."
+    echo "  --coverage       Report how much of core the tests cover, needs Clang (implies --tests)."
     echo "  --sanitize       Build with address and undefined behaviour sanitizers, without metrics (debug only)."
     echo "  --no-metrics     Build without RM_METRICS."
     echo "  --sdk, -s        Create an SDK in ./sdk instead of a distribution in ./dist."
@@ -30,6 +31,7 @@ usage() {
 RELEASE_FLAG=""
 METRICS_FLAG=""
 SANITIZE_FLAG=""
+COVERAGE_FLAG=""
 TESTS=0
 TEST_FILTER=""
 SDK=0
@@ -54,6 +56,11 @@ while [ $# -gt 0 ]; do
             fi
             TESTS=1
             TEST_FILTER="$1"
+            shift
+            ;;
+        --coverage)
+            TESTS=1
+            COVERAGE_FLAG="--coverage"
             shift
             ;;
         --sanitize)
@@ -87,7 +94,7 @@ fi
 
 if [ "$TESTS" -eq 1 ]; then
     echo -e "${GREEN}Building core tests...${NC}"
-    (cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG $SANITIZE_FLAG --tests ${TEST_FILTER:+--filter "$TEST_FILTER"})
+    (cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG $SANITIZE_FLAG $COVERAGE_FLAG --tests ${TEST_FILTER:+--filter "$TEST_FILTER"})
     echo -e "${YELLOW}Skipping sandbox and packaging because tests are enabled.${NC}"
     echo -e "${GREEN}Root build script completed.${NC}"
     exit 0
