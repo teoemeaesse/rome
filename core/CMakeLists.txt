@@ -6,6 +6,19 @@ set(CMAKE_CXX_STANDARD 20)
 option(BUILD_TESTS "Build unit tests" OFF)
 option(BUILD_SHARED_CORE "Build core as a shared library" ON)
 option(ENABLE_METRICS "Define RM_METRICS" ON)
+option(ENABLE_SANITIZERS
+       "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+
+if(ENABLE_SANITIZERS)
+    if(CMAKE_BUILD_TYPE STREQUAL "Release")
+        message(FATAL_ERROR "ENABLE_SANITIZERS can't be used in Release mode.")
+    endif()
+    # The metrics allocator hides mismatched new and delete calls
+    set(ENABLE_METRICS OFF)
+    set(SANITIZER_FLAGS -fsanitize=address,undefined)
+    set(SANITIZER_COMPILE_FLAGS ${SANITIZER_FLAGS} -fno-sanitize-recover=all
+                                -fno-omit-frame-pointer)
+endif()
 
 file(GLOB_RECURSE CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
 list(REMOVE_ITEM CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/entry/entry.cpp)
@@ -29,6 +42,10 @@ target_compile_definitions(core PRIVATE RM_EXPORT_ON RM_ASSERTS_ON
                                         $<$<CONFIG:Debug>:RM_DEBUG_ON>)
 if(ENABLE_METRICS)
     target_compile_definitions(core PUBLIC RM_METRICS)
+endif()
+if(ENABLE_SANITIZERS)
+    target_compile_options(core PUBLIC ${SANITIZER_COMPILE_FLAGS})
+    target_link_options(core PUBLIC ${SANITIZER_FLAGS})
 endif()
 
 target_include_directories(

@@ -21,6 +21,7 @@ usage() {
     echo "  --release, -f    Build in release mode with optimizations."
     echo "  --tests, -t      Build and run the core tests."
     echo "  --filter <regex> Run only the tests that match (implies --tests)."
+    echo "  --sanitize       Build with address and undefined behaviour sanitizers, without metrics (debug only)."
     echo "  --no-metrics     Build without RM_METRICS."
     echo "  --sdk, -s        Create an SDK in ./sdk instead of a distribution in ./dist."
     echo "  --help, -h       Display this help message."
@@ -28,6 +29,7 @@ usage() {
 
 RELEASE_FLAG=""
 METRICS_FLAG=""
+SANITIZE_FLAG=""
 TESTS=0
 TEST_FILTER=""
 SDK=0
@@ -54,6 +56,10 @@ while [ $# -gt 0 ]; do
             TEST_FILTER="$1"
             shift
             ;;
+        --sanitize)
+            SANITIZE_FLAG="--sanitize"
+            shift
+            ;;
         --no-metrics)
             METRICS_FLAG="--no-metrics"
             shift
@@ -74,9 +80,14 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+if [ -n "$SANITIZE_FLAG" ] && [ -n "$RELEASE_FLAG" ]; then
+    echo -e "${RED}--sanitize can't be used with --release.${NC}"
+    exit 1
+fi
+
 if [ "$TESTS" -eq 1 ]; then
     echo -e "${GREEN}Building core tests...${NC}"
-    (cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG --tests ${TEST_FILTER:+--filter "$TEST_FILTER"})
+    (cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG $SANITIZE_FLAG --tests ${TEST_FILTER:+--filter "$TEST_FILTER"})
     echo -e "${YELLOW}Skipping sandbox and packaging because tests are enabled.${NC}"
     echo -e "${GREEN}Root build script completed.${NC}"
     exit 0
@@ -86,6 +97,9 @@ if [ -n "$RELEASE_FLAG" ]; then
     BUILD_STAMP="${BUILD_STAMP}-Release"
 else
     BUILD_STAMP="${BUILD_STAMP}-Debug"
+fi
+if [ -n "$SANITIZE_FLAG" ]; then
+    BUILD_STAMP="${BUILD_STAMP}-Sanitize"
 fi
 
 if [ -f "$BUILD_STAMP_FILE" ]; then
@@ -141,7 +155,7 @@ build_plugins() {
 echo -e "${GREEN}Building core module...${NC}"
 rm -rf "$CORE_PREFIX"
 mkdir -p "$CORE_PREFIX"
-(cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG --install --prefix "$CORE_PREFIX")
+(cd core && ./build.sh $RELEASE_FLAG $METRICS_FLAG $SANITIZE_FLAG --install --prefix "$CORE_PREFIX")
 
 build_plugins
 

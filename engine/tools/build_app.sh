@@ -34,7 +34,8 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$APP_DIR" ] || { usage; exit 1; }
-APP_DIR="$(resolve_dir "$APP_DIR")" || fail "App directory does not exist: ${APP_DIR}"
+[ -d "$APP_DIR" ] || fail "App directory does not exist: ${APP_DIR}"
+APP_DIR="$(resolve_dir "$APP_DIR")"
 SDK="$(resolve_sdk "$SDK")"
 
 require_command cmake

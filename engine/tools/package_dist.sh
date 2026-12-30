@@ -37,7 +37,8 @@ done
 
 [ -n "$APP" ] && [ -n "$PLUGINS_DIR" ] && [ -n "$OUTPUT_DIR" ] || { usage; exit 1; }
 [ -f "$APP" ] || fail "App executable not found: ${APP}"
-PLUGINS_DIR="$(resolve_dir "$PLUGINS_DIR")" || fail "Plugins directory does not exist: ${PLUGINS_DIR}"
+[ -d "$PLUGINS_DIR" ] || fail "Plugins directory does not exist: ${PLUGINS_DIR}"
+PLUGINS_DIR="$(resolve_dir "$PLUGINS_DIR")"
 SDK="$(resolve_sdk "$SDK")"
 
 echo -e "${GREEN}Creating distribution at ${OUTPUT_DIR}...${NC}"

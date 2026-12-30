@@ -34,7 +34,8 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$PLUGIN_DIR" ] || { usage; exit 1; }
-PLUGIN_DIR="$(resolve_dir "$PLUGIN_DIR")" || fail "Plugin directory does not exist: ${PLUGIN_DIR}"
+[ -d "$PLUGIN_DIR" ] || fail "Plugin directory does not exist: ${PLUGIN_DIR}. Create it with create_plugin.sh."
+PLUGIN_DIR="$(resolve_dir "$PLUGIN_DIR")"
 SDK="$(resolve_sdk "$SDK")"
 
 [ -f "${PLUGIN_DIR}/plugin.json" ] || fail "No plugin.json in ${PLUGIN_DIR}"

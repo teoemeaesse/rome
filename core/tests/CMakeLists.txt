@@ -1,3 +1,8 @@
+if(ENABLE_SANITIZERS)
+    add_compile_options(${SANITIZER_COMPILE_FLAGS})
+    add_link_options(${SANITIZER_FLAGS})
+endif()
+
 include(FetchContent)
 FetchContent_Declare(
     googletest
@@ -23,6 +28,10 @@ function(add_test_plugin directory name)
 
     add_library(${target} SHARED plugin/fixtures/${name}.cpp)
     target_link_libraries(${target} PRIVATE core)
+    if(APPLE AND ENABLE_SANITIZERS)
+        # On macOS, AddressSanitizer never forgets the globals of a closed library
+        target_compile_options(${target} PRIVATE "SHELL:-mllvm -asan-globals=0")
+    endif()
     set_target_properties(
         ${target}
         PROPERTIES PREFIX ""

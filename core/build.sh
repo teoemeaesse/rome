@@ -11,6 +11,7 @@ usage() {
     echo "  --release, -f           Build in Release mode (default: Debug)"
     echo "  --tests, -t             Configure & build tests (BUILD_TESTS=ON), then run them"
     echo "  --filter <regex>        Run only the tests that match (implies --tests)"
+    echo "  --sanitize              Build with address and undefined behaviour sanitizers, without metrics (Debug only)"
     echo "  --no-metrics            Build without RM_METRICS"
     echo "  --fresh                 Delete the build folder before configuring"
     echo "  --install, -i           Install core package after build"
@@ -22,6 +23,7 @@ BUILD_TYPE="Debug"
 BUILD_TESTS="OFF"
 TEST_FILTER=""
 ENABLE_METRICS="ON"
+ENABLE_SANITIZERS="OFF"
 FRESH=0
 DO_INSTALL=0
 INSTALL_PREFIX="../dist"
@@ -40,6 +42,7 @@ while [ $# -gt 0 ]; do
             TEST_FILTER="$1"
             shift
             ;;
+        --sanitize)   ENABLE_SANITIZERS="ON"; ENABLE_METRICS="OFF"; shift ;;
         --no-metrics) ENABLE_METRICS="OFF"; shift ;;
         --fresh)      FRESH=1; shift ;;
         --install|-i) DO_INSTALL=1; shift ;;
@@ -61,6 +64,11 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+if [ "${ENABLE_SANITIZERS}" = "ON" ] && [ "${BUILD_TYPE}" = "Release" ]; then
+    echo -e "${RED}--sanitize can't be used with --release.${NC}"
+    exit 1
+fi
+
 if command -v ninja >/dev/null 2>&1; then
     export CMAKE_GENERATOR=Ninja
 fi
@@ -68,6 +76,9 @@ fi
 BUILD_DIR="build"
 if [ "${BUILD_TESTS}" = "ON" ]; then
     BUILD_DIR="build/tests"
+    if [ "${ENABLE_SANITIZERS}" = "ON" ]; then
+        BUILD_DIR="build/tests-sanitize"
+    fi
 fi
 
 if [ $FRESH -eq 1 ]; then
@@ -75,11 +86,12 @@ if [ $FRESH -eq 1 ]; then
     rm -rf "${BUILD_DIR}"
 fi
 
-echo -e "${GREEN}Configuring (type=${BUILD_TYPE}, tests=${BUILD_TESTS}, metrics=${ENABLE_METRICS})...${NC}"
+echo -e "${GREEN}Configuring (type=${BUILD_TYPE}, tests=${BUILD_TESTS}, metrics=${ENABLE_METRICS}, sanitizers=${ENABLE_SANITIZERS})...${NC}"
 cmake -S . -B "${BUILD_DIR}" \
     -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
     -DBUILD_TESTS="${BUILD_TESTS}" \
     -DENABLE_METRICS="${ENABLE_METRICS}" \
+    -DENABLE_SANITIZERS="${ENABLE_SANITIZERS}" \
     -DCMAKE_INSTALL_MESSAGE=NEVER \
     -DCMAKE_INSTALL_LIBDIR=lib \
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON

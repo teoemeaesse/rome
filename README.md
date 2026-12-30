@@ -27,6 +27,8 @@ Before anything else, run the setup script. This will get and install all the ne
 ```
 To build and run the tests, run the script with the ```-t``` flag. Add ```--filter <regex>``` to run only the tests whose names match.
 
+Add ```--sanitize``` to any debug build to use AddressSanitizer and UndefinedBehaviorSanitizer. This turns metrics off.
+
 ## Engine structure
 **rome** is divided into two main parts:
 - [**core**](https://github.com/teoemeaesse/rome/tree/main/core) - Core engine static library, handles everything from memory metrics to the ECS.
