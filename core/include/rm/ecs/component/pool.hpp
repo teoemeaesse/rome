@@ -41,14 +41,14 @@ namespace rome::core {
              * @param entity The entity to get the component.
              * @return A pointer to the component.
              */
-            [[nodiscard]] C* get(Entity entity) noexcept { return entities[entity.getID()]; }
+            [[nodiscard]] C* get(Entity entity) noexcept { return entities[entity.getIndex()]; }
 
             /**
              * @brief Gets the component for an entity.
              * @param entity The entity to get the component.
              * @return A const pointer to the component.
              */
-            [[nodiscard]] const C* get(Entity entity) const noexcept { return entities[entity.getID()]; }
+            [[nodiscard]] const C* get(Entity entity) const noexcept { return entities[entity.getIndex()]; }
 
             /**
              * @brief Inserts a component for an entity.
@@ -56,11 +56,11 @@ namespace rome::core {
              * @param component The component to insert.
              */
             void insert(Entity entity, const C& component) {
-                if (entities.contains(entity.getID())) {
+                if (entities.contains(entity.getIndex())) {
                     RM_WARN("Entity already has component of type: %s", Reflect::getName<C>());
                     return;
                 }
-                entities.insert(entity.getID(), component);
+                entities.insert(entity.getIndex(), component);
             }
 
             /**
@@ -71,11 +71,11 @@ namespace rome::core {
              */
             template <typename... Args>
             void emplace(Entity entity, Args&&... args) {
-                if (entities.contains(entity.getID())) {
+                if (entities.contains(entity.getIndex())) {
                     RM_WARN("Entity already has component of type: %s", Reflect::getName<C>());
                     return;
                 }
-                entities.emplace(entity.getID(), C(std::forward<Args>(args)...));
+                entities.emplace(entity.getIndex(), C(std::forward<Args>(args)...));
             }
 
             /**
@@ -83,11 +83,11 @@ namespace rome::core {
              * @param entity The entity to remove the component.
              */
             void remove(Entity entity) override {
-                if (!entities.contains(entity.getID())) {
+                if (!entities.contains(entity.getIndex())) {
                     RM_WARN("Entity does not have component of type: %s", Reflect::getName<C>());
                     return;
                 }
-                entities.erase(entity.getID());
+                entities.erase(entity.getIndex());
             }
 
             /**
@@ -95,7 +95,7 @@ namespace rome::core {
              * @param entity The entity to check.
              * @return True if the entity has this component, false otherwise.
              */
-            [[nodiscard]] b8 contains(Entity entity) const noexcept { return entities.contains(entity.getID()); }
+            [[nodiscard]] b8 contains(Entity entity) const noexcept { return entities.contains(entity.getIndex()); }
 
             /**
              * @brief Retrieves a contiguous data pointer and the size of the pool.
