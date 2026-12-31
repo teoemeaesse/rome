@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #include "rm/debug/log.hpp"
 #include "rm/prelude.hpp"
 
@@ -10,6 +12,7 @@ namespace rome::core {
      * This bitset stores the first 512 bits (8 words) in the stack and spills over to a vector for additional bits.
      * @tparam Size The maximum expected capacity in bits (default is 512 bits).
      *              You can go over this size, falling back to dynamic storage.
+     * @note When two bitsets differ in size, the missing bits of the smaller one count as 0.
      */
     template <u64 Size = 512>
     class BitSet final {
@@ -45,113 +48,102 @@ namespace rome::core {
         }
 
         /**
-         * @brief Performs an in‑place OR with another bitset of identical capacity.
+         * @brief Performs an in‑place OR with another bitset.
          * @param other The bitset to OR with.
          * @return This after "this OR other".
          */
         BitSet& operator|=(const BitSet& other) {
-            RM_ASSERT_MSG(words() == other.words(), "Bitset sizes differ — resize all masks first");
+            if (words() < other.words()) resize(other.words() * 64);
 
-            for (u64 i = 0; i < words(); i++) {
+            for (u64 i = 0; i < other.words(); i++) {
                 at(i) |= other.at(i);
             }
             return *this;
         }
 
         /**
-         * @brief Performs an in‑place AND with another bitset of identical capacity.
+         * @brief Performs an in‑place AND with another bitset.
          * @param other The bitset to AND with.
          * @return This after "this AND other".
          */
         BitSet& operator&=(const BitSet& other) {
-            RM_ASSERT_MSG(words() == other.words(), "Bitset sizes differ — resize all masks first");
-
-            for (u64 i = 0; i < words(); i++) {
+            const u64 shared = std::min(words(), other.words());
+            for (u64 i = 0; i < shared; i++) {
                 at(i) &= other.at(i);
+            }
+            for (u64 i = shared; i < words(); i++) {
+                at(i) = 0;
             }
             return *this;
         }
 
         /**
-         * @brief Performs an in‑place AND NOT with another bitset of identical capacity.
+         * @brief Performs an in‑place AND NOT with another bitset.
          * @param other The bitset to AND NOT with.
          * @return This after "this AND NOT other".
          * @note This operation is analogous to "this \ other".
          */
         BitSet& operator-=(const BitSet& other) {
-            RM_ASSERT_MSG(words() == other.words(), "Bitset sizes differ — resize all masks first");
-
-            for (u64 i = 0; i < words(); i++) {
+            const u64 shared = std::min(words(), other.words());
+            for (u64 i = 0; i < shared; i++) {
                 at(i) &= ~other.at(i);
             }
             return *this;
         }
 
         /**
-         * @brief Returns whether two bitsets with identical capacity are exactly equal.
+         * @brief Returns whether two bitsets are exactly equal.
          * @param left Left operand.
          * @param right Right operand.
          * @return True if the bitsets are exactly equal, false otherwise.
          */
         friend b8 operator==(const BitSet& left, const BitSet& right) {
-            RM_ASSERT_MSG(left.words() == right.words(), "Bitset sizes differ — resize all masks first");
-
-            b8 isEqual = true;
-            for (u64 i = 0; i < left.words(); i++) {
-                if (left.at(i) != right.at(i)) {
-                    isEqual = false;
-                    break;
-                };
+            const u64 shared = std::min(left.words(), right.words());
+            for (u64 i = 0; i < shared; i++) {
+                if (left.at(i) != right.at(i)) return false;
             }
-            return isEqual;
+
+            const BitSet& longer = left.words() > right.words() ? left : right;
+            for (u64 i = shared; i < longer.words(); i++) {
+                if (longer.at(i)) return false;
+            }
+            return true;
         }
 
         /**
-         * @brief Returns the bitwise OR of two bitsets with identical capacity.
+         * @brief Returns the bitwise OR of two bitsets.
          * @param left Left operand.
          * @param right Right operand.
          * @return A new bitset containing "left OR right".
          */
         friend BitSet operator|(const BitSet& left, const BitSet& right) {
-            RM_ASSERT_MSG(left.words() == right.words(), "Bitset sizes differ — resize all masks first");
-
             BitSet out = left;
-            for (u64 i = 0; i < left.words(); i++) {
-                out.at(i) |= right.at(i);
-            }
+            out |= right;
             return out;
         }
 
         /**
-         * @brief Returns the bitwise AND of two bitsets with identical capacity.
+         * @brief Returns the bitwise AND of two bitsets.
          * @param left Left operand.
          * @param right Right operand.
          * @return A new bitset containing "left AND right".
          */
         friend BitSet operator&(const BitSet& left, const BitSet& right) {
-            RM_ASSERT_MSG(left.words() == right.words(), "Bitset sizes differ — resize all masks first");
-
             BitSet out = left;
-            for (u64 i = 0; i < left.words(); i++) {
-                out.at(i) &= right.at(i);
-            }
+            out &= right;
             return out;
         }
 
         /**
-         * @brief Returns the bitwise AND NOT of two bitsets with identical capacity.
+         * @brief Returns the bitwise AND NOT of two bitsets.
          * @param left First operand.
          * @param right Right operand.
          * @return A new bitset containing "left AND NOT right".
          * @note This operation is analogous to "left \ right".
          */
         friend BitSet operator-(const BitSet& left, const BitSet& right) {
-            RM_ASSERT_MSG(left.words() == right.words(), "Bitset sizes differ — resize all masks first");
-
             BitSet out = left;
-            for (u64 i = 0; i < left.words(); i++) {
-                out.at(i) &= ~right.at(i);
-            }
+            out -= right;
             return out;
         }
 
@@ -245,9 +237,8 @@ namespace rome::core {
          * @return True if there is at least one bit set in both bitsets, false otherwise.
          */
         b8 intersects(const BitSet& other) const {
-            if (words() != other.words()) return false;
-
-            for (u64 i = 0; i < words(); i++) {
+            const u64 shared = std::min(words(), other.words());
+            for (u64 i = 0; i < shared; i++) {
                 if (at(i) & other.at(i)) return true;
             }
             return false;

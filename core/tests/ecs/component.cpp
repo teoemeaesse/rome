@@ -282,6 +282,23 @@ TEST_F(ComponentRegistryTest, Has_Always_OK) {
     EXPECT_FALSE(registry.has<Position>(e2));
 }
 
+TEST_F(ComponentRegistryTest, Contains_WiderSetExtraBitsZero_ReturnsTrue) {
+    Component::Registry registry;
+    ASSERT_NE(registry.emplace<Position>(e1, 1.0f, 2.0f), nullptr);
+    BitSet<> components{registry.getID<Position>()};
+    components.resize(1024);
+
+    EXPECT_TRUE(registry.contains(e1, components));
+}
+
+TEST_F(ComponentRegistryTest, Contains_WiderSetExtraBitSet_ReturnsFalse) {
+    Component::Registry registry;
+    ASSERT_NE(registry.emplace<Position>(e1, 1.0f, 2.0f), nullptr);
+    const BitSet<> components{registry.getID<Position>(), 600};
+
+    EXPECT_FALSE(registry.contains(e1, components));
+}
+
 TEST_F(ComponentRegistryTest, Remove_Always_OK) {
     Component::Registry registry;
 

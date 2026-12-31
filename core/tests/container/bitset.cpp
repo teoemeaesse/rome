@@ -124,20 +124,41 @@ TEST(BitSet, AndOrIntersects_MatchingWidth_OK) {
     EXPECT_TRUE(d.test(BigId));
 }
 
-TEST(BitSet, AndOrIntersectsExcept_DifferentWidth_Fails) {
-#ifndef RM_ASSERTS_ON
-    GTEST_SKIP() << "Asserts are only enabled in Debug builds";
-#endif
-    BitSet<InlineBits> small;
-    BitSet<InlineBits> big;
-    big.resize(2048);
-    EXPECT_DEATH(auto x = small | big, "");
-    EXPECT_DEATH(small |= big, "");
-    EXPECT_DEATH(auto x = small & big, "");
-    EXPECT_DEATH(small &= big, "");
-    EXPECT_DEATH(auto x = small - big, "");
-    EXPECT_DEATH(small -= big, "");
-    EXPECT_FALSE(small.intersects(big));
+TEST(BitSet, Operators_DifferentWidth_MissingBitsAreZero) {
+    const BitSet<InlineBits> small{1, 3};
+    const BitSet<InlineBits> big{3, BigId};
+    ASSERT_LT(small.words(), big.words());
+
+    EXPECT_EQ(small | big, (BitSet<InlineBits>{1, 3, BigId}));
+    EXPECT_EQ(big | small, (BitSet<InlineBits>{1, 3, BigId}));
+    EXPECT_EQ(small & big, (BitSet<InlineBits>{3}));
+    EXPECT_EQ(big & small, (BitSet<InlineBits>{3}));
+    EXPECT_EQ(small - big, (BitSet<InlineBits>{1}));
+    EXPECT_EQ(big - small, (BitSet<InlineBits>{BigId}));
+    EXPECT_FALSE((big & small).test(BigId));
+}
+
+TEST(BitSet, Equals_DifferentWidth_ComparesBits) {
+    const BitSet<InlineBits> small{3};
+    BitSet<InlineBits> big{3, BigId};
+    EXPECT_FALSE(small == big);
+    EXPECT_FALSE(big == small);
+
+    big.reset(BigId);
+    ASSERT_LT(small.words(), big.words());
+    EXPECT_TRUE(small == big);
+    EXPECT_TRUE(big == small);
+}
+
+TEST(BitSet, Intersects_DifferentWidth_OK) {
+    const BitSet<InlineBits> small{3};
+    const BitSet<InlineBits> big{3, BigId};
+    const BitSet<InlineBits> disjoint{BigId};
+
+    EXPECT_TRUE(small.intersects(big));
+    EXPECT_TRUE(big.intersects(small));
+    EXPECT_FALSE(small.intersects(disjoint));
+    EXPECT_FALSE(disjoint.intersects(small));
 }
 
 TEST(BitSet, Clear_Always_OK) {
