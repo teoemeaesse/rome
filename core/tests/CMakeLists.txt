@@ -10,7 +10,7 @@ FetchContent_Declare(
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(googletest)
 
-add_compile_definitions(RM_ASSERTS_ON RM_DEBUG_ON)
+add_compile_definitions("$<$<CONFIG:Debug>:RM_ASSERTS_ON;RM_DEBUG_ON>")
 
 file(GLOB_RECURSE TEST_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
 list(FILTER TEST_SOURCES EXCLUDE REGEX "/plugin/fixtures/")

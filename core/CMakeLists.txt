@@ -43,8 +43,8 @@ if(NOT EXISTS ${JSON_INCLUDE_DIR}/nlohmann/json.hpp)
     )
 endif()
 
-target_compile_definitions(core PRIVATE RM_EXPORT_ON RM_ASSERTS_ON
-                                        $<$<CONFIG:Debug>:RM_DEBUG_ON>)
+target_compile_definitions(
+    core PRIVATE RM_EXPORT_ON "$<$<CONFIG:Debug>:RM_ASSERTS_ON;RM_DEBUG_ON>")
 if(ENABLE_METRICS)
     target_compile_definitions(core PUBLIC RM_METRICS)
 endif()

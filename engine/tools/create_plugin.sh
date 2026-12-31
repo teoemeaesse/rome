@@ -122,7 +122,6 @@ endif()
 
 add_library(${PROJECT_NAME} SHARED ${PLUGIN_SOURCES} ${PLUGIN_HEADERS})
 
-target_compile_definitions(${PROJECT_NAME} PRIVATE RM_ASSERTS_ON)
 target_include_directories(${PROJECT_NAME} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(${PROJECT_NAME} PUBLIC core::core)
 
@@ -130,7 +129,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
   target_compile_definitions(${PROJECT_NAME} PRIVATE NDEBUG)
   target_compile_options(${PROJECT_NAME} PRIVATE -O3)
 elseif(CMAKE_BUILD_TYPE STREQUAL "Debug")
-  target_compile_definitions(${PROJECT_NAME} PRIVATE RM_DEBUG_ON)
+  target_compile_definitions(${PROJECT_NAME} PRIVATE RM_ASSERTS_ON RM_DEBUG_ON)
   target_compile_options(${PROJECT_NAME} PRIVATE -g)
 endif()
 

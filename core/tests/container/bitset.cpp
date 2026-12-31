@@ -125,6 +125,9 @@ TEST(BitSet, AndOrIntersects_MatchingWidth_OK) {
 }
 
 TEST(BitSet, AndOrIntersectsExcept_DifferentWidth_Fails) {
+#ifndef RM_ASSERTS_ON
+    GTEST_SKIP() << "Asserts are only enabled in Debug builds";
+#endif
     BitSet<InlineBits> small;
     BitSet<InlineBits> big;
     big.resize(2048);
