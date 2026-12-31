@@ -29,3 +29,15 @@ TEST(RateTracker, Tick_OverWindow_UpdatesRate) {
     tracker.tick(0.6);
     EXPECT_GT(tracker.getRate(), 0.0);
 }
+
+TEST(RateTracker, Tick_SteadyRate_ReportsRate) {
+    for (rome::f64 window : {0.5, 1.0}) {
+        for (rome::u32 rate : {30, 60, 120, 144}) {
+            RateTracker tracker(rate, window);
+
+            for (rome::u32 i = 0; i < 2 * rate; i++) tracker.tick(1.0 / rate);
+
+            EXPECT_NEAR(tracker.getRate(), rate, 0.001) << "window " << window;
+        }
+    }
+}

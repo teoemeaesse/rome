@@ -4,7 +4,7 @@
 
 namespace rome::core {
     /**
-     * @brief Tracks the running rate of an application.
+     * @brief Tracks the rolling average of a regular tick over a specific window.
      */
     class RateTracker {
         public:
