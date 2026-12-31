@@ -23,6 +23,16 @@ namespace rome::core {
             return true;
         }
 
+        void Registry::removeEntity(Entity entity) {
+            auto it = archetypes.find(entity.getID());
+            if (it == archetypes.end()) return;
+
+            for (auto& [id, storage] : store) {
+                if (it->second.test(id)) storage->remove(entity);
+            }
+            archetypes.erase(it);
+        }
+
         b8 Registry::check(const std::string_view name) const { return getID(name) != INVALID_ID; }
 
         ID Registry::getID(const std::string_view name) const {

@@ -35,6 +35,7 @@ namespace rome::core {
 
     void ECS::destroyEntity(Entity entity) {
         systems.removeEntity(entity);
+        components.removeEntity(entity);
         entities.destroy(entity);
     }
 

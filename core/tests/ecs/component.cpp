@@ -304,6 +304,24 @@ TEST_F(ComponentRegistryTest, Remove_Always_OK) {
     registry.remove<Position>(e1);
 }
 
+TEST_F(ComponentRegistryTest, RemoveEntity_Always_RemovesEveryComponent) {
+    Component::Registry registry;
+    ASSERT_NE(registry.emplace<Position>(e1, 1.0f, 2.0f), nullptr);
+    ASSERT_NE(registry.emplace<Velocity>(e1, 3.0f, 4.0f), nullptr);
+    ASSERT_NE(registry.emplace<Position>(e2, 5.0f, 6.0f), nullptr);
+
+    registry.removeEntity(e1);
+
+    EXPECT_FALSE(registry.has<Position>(e1));
+    EXPECT_FALSE(registry.has<Velocity>(e1));
+    EXPECT_EQ(registry.getPool<Position>()->getData().second, 1);
+    EXPECT_EQ(registry.getPool<Velocity>()->getData().second, 0);
+    ASSERT_NE(registry.get<Position>(e2), nullptr);
+    EXPECT_FLOAT_EQ(registry.get<Position>(e2)->x, 5.0f);
+
+    registry.removeEntity(e1);
+}
+
 TEST_F(ComponentRegistryTest, GetSize_Always_OK) {
     Component::Registry registry;
 

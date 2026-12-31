@@ -145,6 +145,12 @@ namespace rome::core {
             }
 
             /**
+             * @brief Removes every component from an entity.
+             * @param entity The entity to remove the components.
+             */
+            void removeEntity(Entity entity);
+
+            /**
              * @brief Gets a component from an entity.
              * @tparam C The component type.
              * @param entity The entity to get the component.

@@ -115,7 +115,7 @@ namespace rome::core {
 
         void Registry::removeEntity(Entity entity) {
             for (auto& [id, group] : groups) {
-                group.removeEntity(entity);
+                if (group.contains(entity)) group.removeEntity(entity);
             }
         }
 

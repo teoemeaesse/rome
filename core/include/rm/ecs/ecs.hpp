@@ -107,7 +107,7 @@ namespace rome::core {
         Entity createEntity();
 
         /**
-         * @brief Destroys an entity, removing it from every group.
+         * @brief Destroys an entity, removing its components and its place in every group.
          * @param entity The entity to destroy.
          */
         void destroyEntity(Entity entity);

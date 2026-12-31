@@ -8,6 +8,15 @@
 using namespace rome;
 using namespace rome::core;
 
+namespace {
+    struct Resource {
+        std::shared_ptr<i32> handle;
+
+        RM_REFLECT;
+    };
+}  // namespace
+RM_REFLECT_IMPL(Resource, "Resource");
+
 TEST(ECS, RunSystem_GroupView_MatchesGroup) {
     ECS ecs;
     u32 iterations = 0;
@@ -69,6 +78,43 @@ TEST(ECS, SubmitSystem_ExistingEntity_MatchesGroup) {
     EXPECT_EQ(iterations, 1);
     EXPECT_FLOAT_EQ(ecs.getComponent<Position>(entity).x, 4.0f);
     EXPECT_FLOAT_EQ(ecs.getComponent<Position>(entity).y, 6.0f);
+}
+
+TEST(ECS, DestroyEntity_WithComponents_DestroysThem) {
+    ECS ecs;
+    u32 iterations = 0;
+    ASSERT_TRUE(
+        ecs.submitSystem(ecs.createSystem("count").reads<Resource>().requireFull().build([&](System::Context& ctx) {
+            System::View<const Resource> view(ctx);
+            for ([[maybe_unused]] auto&& components : view) iterations++;
+        })));
+    auto handle = std::make_shared<i32>(1);
+    Entity destroyed = ecs.createEntity();
+    ecs.addComponent<Resource>(destroyed, handle);
+    Entity kept = ecs.createEntity();
+    ecs.addComponent<Resource>(kept, handle);
+    ASSERT_EQ(handle.use_count(), 3);
+
+    ecs.destroyEntity(destroyed);
+    EXPECT_EQ(handle.use_count(), 2);
+
+    ecs.runSystems();
+    EXPECT_EQ(iterations, 1);
+
+    ecs.destroyEntity(destroyed);
+    EXPECT_EQ(handle.use_count(), 2);
+}
+
+TEST(ECS, DestroyEntity_OutsideGroup_OK) {
+    ECS ecs;
+    ASSERT_TRUE(
+        ecs.submitSystem(ecs.createSystem("movement").writes<Position>().requireFull().build([](System::Context&) {})));
+    Entity entity = ecs.createEntity();
+    ecs.addComponent<Velocity>(entity, 1.0f, 2.0f);
+
+    ecs.destroyEntity(entity);
+
+    EXPECT_NE(ecs.createEntity(), entity);
 }
 
 TEST(ECS, Check_SubmitRevokeDeclarations_OK) {

@@ -13,6 +13,12 @@ namespace rome::core {
         class Storage {
             public:
             virtual ~Storage() = default;
+
+            /**
+             * @brief Removes a component from an entity.
+             * @param entity The entity to remove the component.
+             */
+            virtual void remove(Entity entity) = 0;
         };
 
         /**
@@ -76,7 +82,7 @@ namespace rome::core {
              * @brief Removes a component from an entity.
              * @param entity The entity to remove the component.
              */
-            void remove(Entity entity) {
+            void remove(Entity entity) override {
                 if (!entities.contains(entity.getID())) {
                     RM_WARN("Entity does not have component of type: %s", Reflect::getName<C>());
                     return;
