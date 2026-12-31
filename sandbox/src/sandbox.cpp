@@ -32,9 +32,9 @@ class SandboxApplication final : public Application {
         ticks++;
 
         if (ticks == 60 && body.has_value()) {
-            const Position& position = ecs.getComponent<Position>(*body);
-            const Velocity& velocity = ecs.getComponent<Velocity>(*body);
-            RM_INFO("Newton sample after 60 ticks: position=(%.2f, %.2f), velocity=(%.2f, %.2f)", position.x, position.y, velocity.x, velocity.y);
+            const Position* position = ecs.getComponent<Position>(*body);
+            const Velocity* velocity = ecs.getComponent<Velocity>(*body);
+            RM_INFO("Newton sample after 60 ticks: position=(%.2f, %.2f), velocity=(%.2f, %.2f)", position->x, position->y, velocity->x, velocity->y);
             stop();
         }
     }

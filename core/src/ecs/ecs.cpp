@@ -39,6 +39,10 @@ namespace rome::core {
         entities.destroy(entity);
     }
 
+    b8 ECS::isAlive(Entity entity) const {
+        return entities.isAlive(entity);
+    }
+
     b8 ECS::submitSystem(System::Descriptor&& descriptor) {
         return systems.submit(std::move(descriptor));
     }

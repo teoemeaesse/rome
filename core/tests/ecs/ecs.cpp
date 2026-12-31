@@ -45,10 +45,12 @@ TEST(ECS, RunSystem_GroupView_MatchesGroup) {
     ecs.runSystem(id);
 
     EXPECT_EQ(iterations, 1);
-    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(moving).x, 4.0f);
-    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(moving).y, 6.0f);
-    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(stationary).x, 10.0f);
-    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(stationary).y, 20.0f);
+    ASSERT_NE(ecs.getComponent<Position>(moving), nullptr);
+    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(moving)->x, 4.0f);
+    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(moving)->y, 6.0f);
+    ASSERT_NE(ecs.getComponent<Position>(stationary), nullptr);
+    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(stationary)->x, 10.0f);
+    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(stationary)->y, 20.0f);
 }
 
 TEST(ECS, SubmitSystem_ExistingEntity_MatchesGroup) {
@@ -76,8 +78,9 @@ TEST(ECS, SubmitSystem_ExistingEntity_MatchesGroup) {
     ecs.runSystem(id);
 
     EXPECT_EQ(iterations, 1);
-    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(entity).x, 4.0f);
-    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(entity).y, 6.0f);
+    ASSERT_NE(ecs.getComponent<Position>(entity), nullptr);
+    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(entity)->x, 4.0f);
+    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(entity)->y, 6.0f);
 }
 
 TEST(ECS, DestroyEntity_WithComponents_DestroysThem) {
@@ -103,6 +106,62 @@ TEST(ECS, DestroyEntity_WithComponents_DestroysThem) {
 
     ecs.destroyEntity(destroyed);
     EXPECT_EQ(handle.use_count(), 2);
+}
+
+TEST(ECS, IsAlive_ReusedIndex_ReturnsFalse) {
+    ECS ecs;
+    Entity destroyed = ecs.createEntity();
+    ecs.destroyEntity(destroyed);
+    Entity reused = ecs.createEntity();
+    ASSERT_EQ(destroyed.getIndex(), reused.getIndex());
+
+    EXPECT_FALSE(ecs.isAlive(destroyed));
+    EXPECT_TRUE(ecs.isAlive(reused));
+}
+
+TEST(ECS, GetComponent_ReusedIndex_ReturnsNullptr) {
+    ECS ecs;
+    Entity destroyed = ecs.createEntity();
+    ecs.destroyEntity(destroyed);
+    Entity reused = ecs.createEntity();
+    ASSERT_EQ(destroyed.getIndex(), reused.getIndex());
+    ecs.addComponent<Position>(reused, 1.0f, 2.0f);
+
+    EXPECT_EQ(ecs.getComponent<Position>(destroyed), nullptr);
+    ASSERT_NE(ecs.getComponent<Position>(reused), nullptr);
+    EXPECT_FLOAT_EQ(ecs.getComponent<Position>(reused)->x, 1.0f);
+}
+
+TEST(ECS, GetComponent_Missing_ReturnsNullptr) {
+    ECS ecs;
+    Entity entity = ecs.createEntity();
+    ecs.submitComponent<Position>();
+
+    EXPECT_EQ(ecs.getComponent<Position>(entity), nullptr);
+}
+
+TEST(ECS, AddComponent_ReusedIndex_ReturnsNullptr) {
+    ECS ecs;
+    Entity destroyed = ecs.createEntity();
+    ecs.destroyEntity(destroyed);
+    Entity reused = ecs.createEntity();
+    ASSERT_EQ(destroyed.getIndex(), reused.getIndex());
+
+    EXPECT_EQ(ecs.addComponent<Position>(destroyed, 1.0f, 2.0f), nullptr);
+    EXPECT_EQ(ecs.getComponent<Position>(reused), nullptr);
+}
+
+TEST(ECS, RemoveComponent_ReusedIndex_KeepsComponent) {
+    ECS ecs;
+    Entity destroyed = ecs.createEntity();
+    ecs.destroyEntity(destroyed);
+    Entity reused = ecs.createEntity();
+    ASSERT_EQ(destroyed.getIndex(), reused.getIndex());
+    ecs.addComponent<Position>(reused, 1.0f, 2.0f);
+
+    ecs.removeComponent<Position>(destroyed);
+
+    EXPECT_NE(ecs.getComponent<Position>(reused), nullptr);
 }
 
 TEST(ECS, DestroyEntity_OutsideGroup_OK) {

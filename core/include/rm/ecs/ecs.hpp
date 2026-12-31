@@ -113,6 +113,13 @@ namespace rome::core {
         void destroyEntity(Entity entity);
 
         /**
+         * @brief Checks if an entity is alive.
+         * @param entity The entity to check.
+         * @return True if the entity is alive, false otherwise.
+         */
+        b8 isAlive(Entity entity) const;
+
+        /**
          * @brief Submits a new system declaration.
          * @param descriptor The descriptor for the system.
          * @return True if the system does not exist in the registry, false otherwise.
@@ -242,13 +249,15 @@ namespace rome::core {
          * @brief Adds a component to the given entity by type.
          * @tparam T The component type.
          * @param entity The entity to add.
-         * @return The created component.
+         * @return A pointer to the component, or nullptr if the entity was destroyed.
          */
         template <Component::Component T>
-        T& addComponent(Entity entity) {
+        T* addComponent(Entity entity) {
+            if (!isAlive(entity)) return nullptr;
+
             T* component = components.emplace<T>(entity);
             systems.updateEntity(entity);
-            return *component;
+            return component;
         }
 
         /**
@@ -257,22 +266,26 @@ namespace rome::core {
          * @tparam Args The types of the arguments to forward to the component constructor.
          * @param entity The entity to add the component to.
          * @param ...args The arguments to forward to the component constructor.
-         * @return The created component.
+         * @return A pointer to the component, or nullptr if the entity was destroyed.
          */
         template <Component::Component T, typename... Args>
-        T& addComponent(Entity entity, Args&&... args) {
+        T* addComponent(Entity entity, Args&&... args) {
+            if (!isAlive(entity)) return nullptr;
+
             T* component = components.emplace<T>(entity, std::forward<Args>(args)...);
             systems.updateEntity(entity);
-            return *component;
+            return component;
         }
 
         /**
-         * @brief Removes a component from the given entity.
+         * @brief Removes a component from the given entity. Does nothing if the entity was destroyed.
          * @tparam T The component type to remove.
          * @param entity The entity to remove the component from.
          */
         template <Component::Component T>
         void removeComponent(Entity entity) {
+            if (!isAlive(entity)) return;
+
             components.remove<T>(entity);
             systems.updateEntity(entity);
         }
@@ -281,22 +294,22 @@ namespace rome::core {
          * @brief Gets the component for the given entity.
          * @tparam T The component type to get.
          * @param entity The entity to get the component for.
-         * @return The component for the given entity.
+         * @return A pointer to the component, or nullptr if the entity was destroyed or does not have it.
          */
         template <Component::Component T>
-        T& getComponent(Entity entity) {
-            return *components.get<T>(entity);
+        T* getComponent(Entity entity) {
+            return isAlive(entity) ? components.get<T>(entity) : nullptr;
         }
 
         /**
          * @brief Gets the component for the given entity.
          * @tparam T The component type to get.
          * @param entity The entity to get the component for.
-         * @return The component for the given entity.
+         * @return A pointer to the component, or nullptr if the entity was destroyed or does not have it.
          */
         template <Component::Component T>
-        const T& getComponent(Entity entity) const {
-            return *components.get<T>(entity);
+        const T* getComponent(Entity entity) const {
+            return isAlive(entity) ? components.get<T>(entity) : nullptr;
         }
 
         private:
